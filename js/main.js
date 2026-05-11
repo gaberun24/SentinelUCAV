@@ -11,6 +11,7 @@ import { initPlanning } from './ui/planning.js';
 import { updateHUD, updateFleetBar } from './ui/hud.js';
 import { drawCompass, drawADI, drawWind, drawElevation } from './ui/instruments.js';
 import { initSensorPage, updateSensorPage } from './ui/sensor-page.js';
+import { init3D, update3D, setActive as set3DActive, isActive as is3DActive } from './ui/view3d.js';
 
 // Fleet & Swarm
 const fleet = new FleetManager();
@@ -30,6 +31,11 @@ const { map, rE1 } = initMap();
 initTargetMarkers(targets);
 initPlanning(activeSim);
 initSensorPage();
+init3D();
+
+window.addEventListener('view-mode', e => {
+  set3DActive(e.detail === '3d');
+});
 
 // Global paused state
 let globalPaused = false;
@@ -286,6 +292,9 @@ function tick(now) {
     if (fc % 50 === 0) fetchElevation(activeAircraft.lat, activeAircraft.lng);
 
     // Visual update — active unit drives HUD/instruments, all units on map
+    if (is3DActive()) {
+      update3D(activeAircraft, activeSim, dt);
+    }
     updateMapVis(activeAircraft, activeSim);
     updateEmitterVis(
       activeSim.sensorData?.emitterTracks || [],

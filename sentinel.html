@@ -7,10 +7,12 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.min.js"}}</script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{background:#0a0c08;overflow:hidden;font-family:'Share Tech Mono','Courier New',monospace;color:#6a8a4a}
 #map{width:100vw;height:100vh;z-index:1}
+#view3d{position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:1;display:none}
 .leaflet-control-zoom,.leaflet-control-attribution{display:none!important}
 
 /* ── OVERLAY BASE ── */
@@ -160,6 +162,7 @@ option{background:#0a0c08;color:#8ab45a}
 </head>
 <body>
 <div id="map"></div>
+<canvas id="view3d"></canvas>
 
 <!-- PLANNING -->
 <div id="plan">
@@ -328,6 +331,7 @@ option{background:#0a0c08;color:#8ab45a}
   <button class="lb a" data-ly="topo">TOPO</button>
   <button class="lb" data-ly="sat">SAT</button>
   <button class="lb" data-ly="dark">DARK</button>
+  <button class="lb" data-ly="3d">3D</button>
 </div>
 
 <!-- ELEVATION -->

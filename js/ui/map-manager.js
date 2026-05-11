@@ -29,10 +29,23 @@ export function initMap() {
   lys.dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, opacity: .9 });
   lys.topo.addTo(map);
 
+  let last2dLy = 'topo';
   document.querySelectorAll('.lb').forEach(b => b.addEventListener('click', () => {
     const l = b.dataset.ly;
     if (l === cLy) return;
-    map.removeLayer(lys[cLy]); lys[l].addTo(map); cLy = l;
+    if (l === '3d') {
+      window.dispatchEvent(new CustomEvent('view-mode', { detail: '3d' }));
+    } else {
+      if (cLy === '3d') {
+        window.dispatchEvent(new CustomEvent('view-mode', { detail: '2d' }));
+      }
+      if (last2dLy !== l) {
+        map.removeLayer(lys[last2dLy]);
+        lys[l].addTo(map);
+        last2dLy = l;
+      }
+    }
+    cLy = l;
     document.querySelectorAll('.lb').forEach(x => x.classList.remove('a'));
     b.classList.add('a');
   }));
