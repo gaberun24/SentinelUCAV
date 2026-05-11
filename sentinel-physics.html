@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SENTINEL — Physics Flight Simulator</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0c08;overflow:hidden;font-family:'Share Tech Mono','Courier New',monospace;color:#6a8a4a}
+#map{width:100vw;height:100vh;z-index:1}
+.leaflet-control-zoom,.leaflet-control-attribution{display:none!important}
+.ov{position:fixed;z-index:1000;pointer-events:none}
+.ov.cl{pointer-events:auto}
+
+#topbar{top:0;left:0;right:0;height:36px;background:linear-gradient(180deg,rgba(10,15,8,.94),rgba(10,15,8,.7));
+  border-bottom:1px solid #2a3a1a;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:11px;letter-spacing:1px}
+.br{color:#8ab45a;font-weight:bold;font-size:13px}
+.sep{color:#3a4a2a;margin:0 5px}
+.bg{display:inline-flex;gap:3px;align-items:center;margin-left:8px}
+.bg-l{color:#4a5a3a}.bg-v{padding:1px 6px;border-radius:2px;font-size:10px}
+
+/* FLIGHT HUD - left */
+#fhud{top:48px;left:10px;width:190px;background:rgba(8,12,6,.9);border:1px solid #2a3a1a;border-radius:4px;padding:8px 11px;font-size:11px}
+.fr{display:flex;justify-content:space-between;margin-bottom:2px}
+.fk{color:#4a5a3a}.fv{color:#8ab45a;font-weight:bold}
+.fd{border-top:1px solid #1a2a12;margin:5px 0}
+
+/* PHYSICS HUD - right */
+#phud{top:48px;right:10px;width:195px;background:rgba(8,12,6,.9);border:1px solid #2a3a1a;border-radius:4px;padding:8px 11px;font-size:11px}
+
+/* PHASE BAR */
+#phbar{top:40px;left:50%;transform:translateX(-50%);display:flex;gap:1px;background:rgba(8,12,6,.9);
+  border:1px solid #2a3a1a;border-radius:4px;padding:2px 3px}
+.ph{padding:2px 7px;font-size:8px;color:#3a4a2a;border-radius:2px;letter-spacing:.5px}
+.ph.act{background:#2a3a1a;color:#aada6a}.ph.dn{color:#4a6a3a}
+
+/* ADI - attitude indicator */
+#adiBox{bottom:90px;right:10px;width:150px;height:150px;background:rgba(8,12,6,.85);
+  border:1px solid #2a3a1a;border-radius:4px;overflow:hidden}
+
+/* CONTACTS */
+#cthud{top:260px;right:10px;width:195px;background:rgba(8,12,6,.88);border:1px solid #2a3a1a;
+  border-radius:4px;padding:8px 11px;font-size:10px;max-height:30vh;overflow-y:auto}
+.ct-t{font-size:11px;margin-bottom:5px;color:#8ab45a;letter-spacing:1px}
+.ct-r{padding:3px 4px;border-bottom:1px solid #1a2a12;border-radius:2px}
+.ct-r.trk{background:rgba(80,130,60,.2);color:#fff!important}
+
+/* ELEV PROFILE */
+#elBox{bottom:8px;left:210px;right:210px;height:50px;background:rgba(8,12,6,.8);border:1px solid #1a2a12;border-radius:3px}
+
+/* WARNINGS */
+#warn{bottom:68px;left:50%;transform:translateX(-50%);background:rgba(80,20,10,.92);border:1px solid #a33;
+  border-radius:4px;padding:5px 16px;color:#f88;font-size:11px;letter-spacing:1px;text-align:center;
+  animation:bl .8s infinite;display:none}
+@keyframes bl{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* STALL WARNING */
+#stall{top:50%;left:50%;transform:translate(-50%,-50%);font-size:36px;color:#f44;letter-spacing:6px;
+  animation:bl .3s infinite;display:none;text-shadow:0 0 20px rgba(255,50,50,.8)}
+
+#bottombar{bottom:0;left:0;right:0;height:28px;background:linear-gradient(0deg,rgba(10,15,8,.94),rgba(10,15,8,.6));
+  border-top:1px solid #2a3a1a;display:flex;align-items:center;justify-content:center;gap:16px;font-size:9px;color:#4a5a3a}
+
+#compass{top:48px;right:215px;width:76px;height:76px}
+
+/* THROTTLE BAR */
+#thrBar{top:48px;left:208px;width:16px;height:180px;background:rgba(8,12,6,.88);border:1px solid #2a3a1a;border-radius:3px;overflow:hidden}
+#thrFill{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(0deg,#2a4a1a,#6a8a4a);transition:height .1s}
+
+/* LAYER SWITCH */
+#lsw{bottom:36px;right:10px;display:flex;flex-direction:column;gap:1px;background:rgba(8,12,6,.85);
+  border:1px solid #2a3a1a;border-radius:4px;padding:2px}
+.lb{background:none;border:1px solid transparent;color:#5a7a4a;padding:2px 8px;font-size:9px;
+  font-family:inherit;cursor:pointer;border-radius:2px}
+.lb.a{background:#2a3a1a;color:#aada6a;border-color:#3a5a2a}
+
+/* PLANNING PANEL */
+#plan{position:fixed;top:0;left:0;bottom:0;width:310px;z-index:2000;
+  background:rgba(8,12,6,.96);border-right:2px solid #2a3a1a;overflow-y:auto}
+#plan.hid{display:none}
+#plan h1{font-size:15px;color:#aada6a;letter-spacing:2px;padding:16px 18px 5px;border-bottom:1px solid #1a2a12}
+#plan h1 small{display:block;font-size:10px;color:#4a6a3a;font-weight:normal;margin-top:2px}
+.ps{padding:10px 18px;border-bottom:1px solid #141e10}
+.ps h3{font-size:10px;color:#6a9a4a;margin-bottom:6px;letter-spacing:1px}
+.pr{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;font-size:10px}
+.pl{color:#4a5a3a}.pv{color:#8ab45a;font-weight:bold}
+.pi,.psel{background:#141e10;border:1px solid #2a3a1a;color:#8ab45a;font-family:inherit;font-size:10px;
+  padding:3px 6px;border-radius:3px}
+.pi:focus,.psel:focus{outline:none;border-color:#4a6a3a}
+option{background:#0a0c08;color:#8ab45a}
+.btn{display:block;width:100%;padding:9px;margin-top:6px;background:#2a4a1a;border:1px solid #3a6a2a;
+  color:#aada6a;font-family:inherit;font-size:12px;letter-spacing:2px;cursor:pointer;border-radius:4px;text-align:center}
+.btn:hover{background:#3a5a2a}.btn.dng{background:#4a1a1a;border-color:#6a2a2a;color:#ea8;font-size:9px;padding:5px}
+.pn{font-size:8px;color:#3a4a2a;margin-top:5px;line-height:1.4}
+.wl{max-height:150px;overflow-y:auto;margin-top:4px}
+.wi{display:flex;justify-content:space-between;align-items:center;padding:3px 5px;border-bottom:1px solid #0e1a0a;font-size:9px}
+.wr{color:#844;cursor:pointer;font-size:11px}.wr:hover{color:#e44}
+
+/* wind indicator */
+#windBox{bottom:90px;left:10px;width:80px;height:80px;background:rgba(8,12,6,.85);
+  border:1px solid #2a3a1a;border-radius:4px}
+
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:#0a0c08}::-webkit-scrollbar-thumb{background:#2a3a1a;border-radius:2px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<!-- PLANNING -->
+<div id="plan">
+  <h1>◆ MISSION PLANNING<small>SENTINEL — Aero Physics Sim</small></h1>
+  <div class="ps">
+    <h3>▸ PLATFORM SPECS</h3>
+    <div class="pr"><span class="pl">MTOW</span><span class="pv">70 kg</span></div>
+    <div class="pr"><span class="pl">Wing Area</span><span class="pv">4.5 m²</span></div>
+    <div class="pr"><span class="pl">Aspect Ratio</span><span class="pv">3.56</span></div>
+    <div class="pr"><span class="pl">Vs (stall)</span><span class="pv">~57 km/h</span></div>
+    <div class="pr"><span class="pl">Vne</span><span class="pv">540 km/h</span></div>
+    <div class="pr"><span class="pl">Max Thrust</span><span class="pv">1200 N</span></div>
+    <div class="pr"><span class="pl">G-limit</span><span class="pv">+4.0 / -1.5g</span></div>
+    <div class="pr"><span class="pl">L/D max</span><span class="pv">~12</span></div>
+  </div>
+  <div class="ps">
+    <h3>▸ MISSION</h3>
+    <select class="psel" id="mType" style="width:100%">
+      <option value="ISR_ROUTE">ISR — Route Recon</option>
+      <option value="ISR_AREA">ISR — Area Sweep</option>
+      <option value="POINT_SURV">Point Surveillance</option>
+      <option value="SIGINT">SIGINT — Emitter Hunt</option>
+      <option value="STRIKE">Deep Strike Delivery</option>
+      <option value="FREE">Free Flight (manual)</option>
+    </select>
+    <div class="pn">
+      <b style="color:#5a7a4a">ISR Route:</b> fly WPs sequentially, cruise speed<br>
+      <b style="color:#5a7a4a">Area Sweep:</b> orbit each WP for 20s surveillance<br>
+      <b style="color:#5a7a4a">Point Surv:</b> fly to WP1, loiter indefinitely<br>
+      <b style="color:#5a7a4a">SIGINT:</b> sweep WPs, extended emitter detection (4km)<br>
+      <b style="color:#5a7a4a">Deep Strike:</b> max speed, low alt terrain following<br>
+      <b style="color:#5a7a4a">Free Flight:</b> full manual WASD control
+    </div>
+  </div>
+  <div class="ps">
+    <h3>▸ PARAMETERS</h3>
+    <div class="pr"><span class="pl">Cruise Alt (m AGL)</span><input class="pi" id="pAlt" type="number" value="200" min="30" max="3000" style="width:65px"></div>
+    <div class="pr"><span class="pl">Bingo Fuel (%)</span><input class="pi" id="pBingo" type="number" value="25" min="10" max="50" style="width:65px"></div>
+    <div class="pr"><span class="pl">Wind Dir (°)</span><input class="pi" id="pWindDir" type="number" value="270" min="0" max="359" style="width:65px"></div>
+    <div class="pr"><span class="pl">Wind Speed (m/s)</span><input class="pi" id="pWindSpd" type="number" value="5" min="0" max="30" style="width:65px"></div>
+  </div>
+  <div class="ps">
+    <h3>▸ WAYPOINTS <span style="color:#3a4a2a;font-weight:normal">(click map)</span></h3>
+    <div class="wl" id="wpList"><div style="color:#3a4a2a;font-size:9px;padding:6px 0">Click map to add WPs</div></div>
+    <button class="btn dng" onclick="clearWps()">CLEAR WP</button>
+  </div>
+  <div class="ps">
+    <h3>▸ THREAT OVERLAY</h3>
+    <div id="samList"></div>
+    <div class="pn">SAM zones shown on map. Route around them.</div>
+  </div>
+  <div class="ps" style="flex-grow:1">
+    <button class="btn" onclick="launch()">▶ LAUNCH MISSION</button>
+    <div class="pn" style="text-align:center;margin-top:4px">Physics-accurate aero model · bank-to-turn · stall · energy mgmt</div>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="topbar" class="ov" style="display:none">
+  <div><span class="br">◆ SENTINEL</span><span class="sep">│</span><span style="font-size:10px">PHYSICS SIM</span></div>
+  <div>
+    <span id="met">00:00</span><span class="sep">│</span>
+    <span class="bg"><span class="bg-l">PHASE</span><span id="phB" class="bg-v">--</span></span>
+    <span class="bg"><span class="bg-l">MSN</span><span id="msnB" class="bg-v">--</span></span>
+    <span class="bg"><span class="bg-l">CTRL</span><span id="ctrlB" class="bg-v">AUTO</span></span>
+  </div>
+</div>
+<div id="phbar" class="ov" style="display:none">
+  <span class="ph" data-p="PREFLIGHT">PRE</span>
+  <span class="ph" data-p="TAKEOFF">TKOF</span>
+  <span class="ph" data-p="CLIMB">CLB</span>
+  <span class="ph" data-p="ENROUTE">ENRT</span>
+  <span class="ph" data-p="MISSION">MSN</span>
+  <span class="ph" data-p="RTB">RTB</span>
+  <span class="ph" data-p="APPROACH">APR</span>
+  <span class="ph" data-p="LANDING">LND</span>
+</div>
+
+<!-- LEFT: Flight instruments -->
+<div id="fhud" class="ov" style="display:none">
+  <div class="fr"><span class="fk">IAS</span><span class="fv" id="xIas">0</span></div>
+  <div class="fr"><span class="fk">TAS</span><span class="fv" id="xTas">0</span></div>
+  <div class="fr"><span class="fk">GS</span><span class="fv" id="xGs">0</span></div>
+  <div class="fr"><span class="fk">MACH</span><span class="fv" id="xMach">0</span></div>
+  <div class="fd"></div>
+  <div class="fr"><span class="fk">ALT AGL</span><span class="fv" id="xAgl">0</span></div>
+  <div class="fr"><span class="fk">ALT ASL</span><span class="fv" id="xAsl">0</span></div>
+  <div class="fr"><span class="fk">VS</span><span class="fv" id="xVs">0</span></div>
+  <div class="fr"><span class="fk">HDG</span><span class="fv" id="xHdg">0°</span></div>
+  <div class="fd"></div>
+  <div class="fr"><span class="fk">FUEL</span><span class="fv" id="xFuel">100%</span></div>
+  <div class="fr"><span class="fk">MASS</span><span class="fv" id="xMass">70 kg</span></div>
+  <div class="fr"><span class="fk">THR</span><span class="fv" id="xThr">0%</span></div>
+  <div class="fr"><span class="fk">WP</span><span class="fv" id="xWp">--</span></div>
+  <div class="fr"><span class="fk">WP DIST</span><span class="fv" id="xWpD" style="font-size:10px">--</span></div>
+  <div class="fr"><span class="fk">HOME</span><span class="fv" id="xHome" style="font-size:10px">--</span></div>
+</div>
+
+<!-- RIGHT: Aerodynamics -->
+<div id="phud" class="ov" style="display:none">
+  <div style="font-size:10px;color:#5a7a4a;margin-bottom:4px;letter-spacing:1px">AERODYNAMICS</div>
+  <div class="fr"><span class="fk">AoA</span><span class="fv" id="xAoa">0°</span></div>
+  <div class="fr"><span class="fk">BANK</span><span class="fv" id="xBank">0°</span></div>
+  <div class="fr"><span class="fk">G-LOAD</span><span class="fv" id="xG">1.0g</span></div>
+  <div class="fd"></div>
+  <div class="fr"><span class="fk">LIFT</span><span class="fv" id="xLift">0 N</span></div>
+  <div class="fr"><span class="fk">DRAG</span><span class="fv" id="xDrag">0 N</span></div>
+  <div class="fr"><span class="fk">THRUST</span><span class="fv" id="xThrust">0 N</span></div>
+  <div class="fr"><span class="fk">WEIGHT</span><span class="fv" id="xWeight">0 N</span></div>
+  <div class="fd"></div>
+  <div class="fr"><span class="fk">CL</span><span class="fv" id="xCl">0</span></div>
+  <div class="fr"><span class="fk">CD</span><span class="fv" id="xCd">0</span></div>
+  <div class="fr"><span class="fk">L/D</span><span class="fv" id="xLd">0</span></div>
+  <div class="fr"><span class="fk">ρ</span><span class="fv" id="xRho">1.225</span></div>
+  <div class="fd"></div>
+  <div class="fr"><span class="fk">Vs</span><span class="fv" id="xVstall">0</span></div>
+  <div class="fr"><span class="fk">Vs turn</span><span class="fv" id="xVst">0</span></div>
+  <div class="fr"><span class="fk">Vne</span><span class="fv" id="xVne" style="color:#da4">150</span></div>
+</div>
+
+<div id="cthud" class="ov" style="display:none">
+  <div class="ct-t">CONTACTS (<span id="ctCnt">0</span>)</div>
+  <div id="ctList"></div>
+</div>
+
+<div id="compass" class="ov" style="display:none"><canvas id="compCv" width="76" height="76"></canvas></div>
+<div id="thrBar" class="ov" style="display:none"><div id="thrFill"></div></div>
+<div id="adiBox" class="ov" style="display:none"><canvas id="adiCv" width="150" height="150"></canvas></div>
+<div id="windBox" class="ov" style="display:none"><canvas id="windCv" width="80" height="80"></canvas></div>
+<div id="elBox" class="ov" style="display:none"><canvas id="elCv"></canvas></div>
+<div id="warn" class="ov"></div>
+<div id="stall" class="ov">STALL</div>
+
+<div id="lsw" class="ov cl">
+  <button class="lb a" data-ly="topo">TOPO</button>
+  <button class="lb" data-ly="sat">SAT</button>
+  <button class="lb" data-ly="dark">DARK</button>
+</div>
+
+<div id="bottombar" class="ov" style="display:none">
+  <span>W/S throttle</span><span>A/D bank</span><span>Q/E pitch</span>
+  <span>M manual/auto</span><span>TAB track</span><span>SPACE pause</span>
+</div>
+
+<script>
+const D=Math.PI/180, R=180/Math.PI, T2=Math.PI*2, G=9.80665;
+const BASE={lat:46.8923,lng:16.8245,elev:170,rwyHdg:160};
+const ML=111320, MLn=111320*Math.cos(BASE.lat*D);
+
+// ═══════════════════════════════════════════════════════
+// AIRCRAFT PARAMETERS — SENTINEL flying wing
+// ═══════════════════════════════════════════════════════
+const AC={
+  massEmpty: 48,        // kg (dry, no fuel)
+  fuelMass: 22,         // kg max fuel
+  S: 4.5,              // wing area m²
+  b: 4.0,              // wingspan m
+  AR: 16/4.5,          // aspect ratio = b²/S ≈ 3.56
+  e: 0.82,             // Oswald efficiency (flying wing, lower than conventional)
+  CD0: 0.022,          // zero-lift drag coeff (clean flying wing)
+  CLmax: 1.05,         // max CL (no flaps)
+  CLmin: -0.4,         // negative CL limit
+  thrustMax: 1200,     // N max thrust (turbojet)
+  thrustIdle: 20,      // N idle thrust
+  Vne: 150,            // m/s never exceed
+  gLimitPos: 4.0,      // structural g limit
+  gLimitNeg: -1.5,
+  bankRateMax: 45,     // deg/s max roll rate
+  pitchRateMax: 15,    // deg/s
+  fuelFlow: 0.00003,   // kg/s per N of thrust (TSFC realistic small turbojet)
+  groundEffectH: 5,    // m — half-wingspan for ground effect
+};
+// Derived
+AC.k = 1 / (Math.PI * AC.AR * AC.e); // induced drag factor
+
+// ═══════════════════════════════════════════════════════
+// ISA ATMOSPHERE MODEL
+// ═══════════════════════════════════════════════════════
+function isa(altASL){
+  // Troposphere only (< 11km)
+  const T0=288.15, L=0.0065, P0=101325, rho0=1.225;
+  const T=T0-L*altASL;
+  const rho=rho0*Math.pow(T/T0, (G/(L*287.05))-1);
+  const a=Math.sqrt(1.4*287.05*T); // speed of sound
+  return {rho:Math.max(rho,0.01), T, a, P: P0*Math.pow(T/T0, G/(L*287.05))};
+}
+
+// ═══════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════
+const aircraft={
+  lat:BASE.lat, lng:BASE.lng,
+  heading:BASE.rwyHdg,  // true heading deg
+  bank: 0,              // roll angle deg
+  pitch: 0,             // pitch angle deg (AoA proxy for display)
+  tas: 0,               // true airspeed m/s
+  alt: 0,               // AGL meters
+  altASL: BASE.elev,    // ASL meters
+  vs: 0,                // vertical speed m/s
+  throttle: 0,          // 0–1
+  fuelKg: AC.fuelMass,  // current fuel kg
+  onGround: true,
+  // computed each frame
+  ias: 0, gs: 0, mach: 0,
+  cl: 0, cd: 0, lift: 0, drag: 0, thrust: 0, weight: 0,
+  gLoad: 1, aoa: 0, rho: 1.225, ld: 0,
+  stalling: false,
+  mass: AC.massEmpty + AC.fuelMass,
+};
+
+const sim={
+  phase:'PLANNING', missionType:'ISR_ROUTE', missionTime:0,
+  paused:false, manual:false, waypoints:[], wpIdx:0,
+  cruiseAlt:200, bingoFuel:25, rtb:false,
+  wind:{dir:270,spd:5}, // wind FROM direction, speed m/s
+  trail:[], elevHist:[], targets:[], detTargets:[],
+  warnings:[], trackedTgt:null, loiterT:0,
+};
+
+let gndElev=BASE.elev, lastEQ=0, eCache=new Map(), fc=0;
+const keys={};
+
+// Targets
+function genTgts(){
+  const ty=['VEHICLE','INFANTRY','STRUCTURE','EMITTER','UNKNOWN'];
+  const th=['LOW','MEDIUM','HIGH'];const ts=[];
+  for(let i=0;i<12;i++){const a=Math.random()*T2,d=2500+Math.random()*10000;
+    ts.push({id:`TGT-${String(i+1).padStart(3,'0')}`,type:ty[Math.floor(Math.random()*ty.length)],
+      threat:th[Math.floor(Math.random()*th.length)],
+      lat:BASE.lat+(Math.cos(a)*d)/ML,lng:BASE.lng+(Math.sin(a)*d)/MLn,
+      vlat:(Math.random()-.5)*5/ML,vlng:(Math.random()-.5)*5/MLn,
+      detected:false,lastSeen:0});}
+  return ts;
+}
+sim.targets=genTgts();
+
+// SAM zones
+const SAM=[
+  {lat:46.86,lng:16.78,r:3000,name:'SA-8 Gecko',threat:'HIGH'},
+  {lat:46.91,lng:16.92,r:2000,name:'ZU-23-2',threat:'MEDIUM'},
+  {lat:46.83,lng:16.88,r:4000,name:'SA-11 Buk',threat:'HIGH'},
+];
+const TC={LOW:'#4a8',MEDIUM:'#da4',HIGH:'#e44'};
+
+// ═══════════════════════════════════════════════════════
+// MAP
+// ═══════════════════════════════════════════════════════
+const map=L.map('map',{center:[BASE.lat,BASE.lng],zoom:13,zoomControl:false,attributionControl:false,keyboard:false});
+const lys={
+  topo:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,opacity:.85}),
+  sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,opacity:.9}),
+  dark:L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,opacity:.9}),
+};
+lys.topo.addTo(map);let cLy='topo';
+document.querySelectorAll('.lb').forEach(b=>b.addEventListener('click',()=>{
+  const l=b.dataset.ly;if(l===cLy)return;map.removeLayer(lys[cLy]);lys[l].addTo(map);cLy=l;
+  document.querySelectorAll('.lb').forEach(x=>x.classList.remove('a'));b.classList.add('a');
+}));
+
+// Runway
+const rR=BASE.rwyHdg*D;
+const rE1={lat:BASE.lat-(Math.cos(rR)*400)/ML,lng:BASE.lng+(Math.sin(rR)*400)/MLn};
+const rE2={lat:BASE.lat+(Math.cos(rR)*400)/ML,lng:BASE.lng-(Math.sin(rR)*400)/MLn};
+L.polyline([[rE1.lat,rE1.lng],[rE2.lat,rE2.lng]],{color:'#aaa',weight:6,opacity:.5}).addTo(map);
+L.polyline([[rE1.lat,rE1.lng],[rE2.lat,rE2.lng]],{color:'#fff',weight:1,opacity:.3,dashArray:'10 8'}).addTo(map);
+L.marker([BASE.lat,BASE.lng],{icon:L.divIcon({className:'',iconSize:[60,14],iconAnchor:[30,7],
+  html:`<div style="color:#8ab45a;font:bold 8px 'Share Tech Mono',monospace;text-align:center;text-shadow:0 0 3px #000">LHZA 16/34</div>`}),interactive:false}).addTo(map);
+
+// SAM circles
+SAM.forEach(s=>{
+  L.circle([s.lat,s.lng],{radius:s.r,color:TC[s.threat],fillColor:TC[s.threat],fillOpacity:.06,weight:1.5,dashArray:'6 4',interactive:false}).addTo(map);
+  L.marker([s.lat,s.lng],{icon:L.divIcon({className:'',iconSize:[70,16],iconAnchor:[35,8],
+    html:`<div style="color:${TC[s.threat]};font:8px 'Share Tech Mono',monospace;text-align:center;text-shadow:0 0 3px #000">▲ ${s.name}</div>`}),interactive:false}).addTo(map);
+});
+
+// Populate SAM list in planning panel
+document.getElementById('samList').innerHTML=SAM.map(s=>
+  `<div style="display:flex;gap:6px;align-items:center;margin-bottom:3px;font-size:10px">
+    <span style="width:8px;height:8px;border-radius:50%;background:${TC[s.threat]};flex-shrink:0"></span>
+    <span style="color:${TC[s.threat]}">${s.name}</span>
+    <span style="color:#3a4a2a;margin-left:auto">${(s.r/1000).toFixed(1)}km</span></div>`
+).join('');
+
+// Leaflet overlays
+const droneIcon=L.divIcon({className:'',iconSize:[32,32],iconAnchor:[16,16],
+  html:`<svg width="32" height="32" viewBox="-16 -16 32 32" style="filter:drop-shadow(0 0 4px rgba(140,200,80,.5))">
+    <g id="dRot"><polygon points="0,-12 14,8 10,5 0,7 -10,5 -14,8" fill="#c8e890" stroke="#8ab45a" stroke-width="1"/><circle r="2" fill="#fff"/></g></svg>`});
+const dMark=L.marker([BASE.lat,BASE.lng],{icon:droneIcon,interactive:false,zIndexOffset:1000}).addTo(map);
+const sCone=L.polygon([],{color:'rgba(60,120,160,.35)',fillColor:'rgba(60,120,160,.08)',weight:1,interactive:false}).addTo(map);
+const tLine=L.polyline([],{color:'rgba(100,160,70,.3)',weight:2,interactive:false}).addTo(map);
+const wLine=L.polyline([],{color:'rgba(120,180,80,.25)',weight:1.5,dashArray:'8 5',interactive:false}).addTo(map);
+const tMark=sim.targets.map(t=>L.circleMarker([t.lat,t.lng],{radius:5,color:TC[t.threat],fillColor:TC[t.threat],fillOpacity:0,opacity:0,weight:2,interactive:false}).addTo(map));
+const pWpM=[];
+
+// Clicks
+map.on('click',e=>{
+  if(sim.phase!=='PLANNING')return;
+  const w={lat:e.latlng.lat,lng:e.latlng.lng,label:`WP${sim.waypoints.length+1}`};
+  sim.waypoints.push(w);
+  const m=L.marker([w.lat,w.lng],{icon:L.divIcon({className:'',iconSize:[22,26],iconAnchor:[11,13],
+    html:`<div style="width:9px;height:9px;border:2px solid #8ab45a;transform:rotate(45deg);background:rgba(80,130,60,.4);margin:0 auto"></div>
+    <div style="color:#aada6a;font:bold 8px 'Share Tech Mono',monospace;text-align:center;margin-top:1px;text-shadow:0 0 2px #000">${w.label}</div>`}),
+    interactive:false}).addTo(map);
+  pWpM.push(m);updWpLine();renderWps();
+});
+map.on('contextmenu',e=>{e.originalEvent.preventDefault();if(sim.phase==='PLANNING')clearWps();});
+
+function updWpLine(){
+  if(!sim.waypoints.length){wLine.setLatLngs([]);return;}
+  wLine.setLatLngs([[BASE.lat,BASE.lng],...sim.waypoints.map(w=>[w.lat,w.lng]),[BASE.lat,BASE.lng]]);
+}
+function clearWps(){sim.waypoints=[];pWpM.forEach(m=>map.removeLayer(m));pWpM.length=0;wLine.setLatLngs([]);renderWps();}
+function renderWps(){
+  const el=document.getElementById('wpList');
+  if(!sim.waypoints.length){el.innerHTML='<div style="color:#3a4a2a;font-size:9px;padding:5px 0">Click map to add</div>';return;}
+  let totalDist=0;let prevLat=BASE.lat,prevLng=BASE.lng;
+  el.innerHTML=sim.waypoints.map((w,i)=>{
+    const legDist=distM(prevLat,prevLng,w.lat,w.lng);totalDist+=legDist;
+    prevLat=w.lat;prevLng=w.lng;
+    // SAM zone check
+    let inSam=false,samName='';
+    SAM.forEach(s=>{const sd=distM(w.lat,w.lng,s.lat,s.lng);if(sd<s.r){inSam=true;samName=s.name;}});
+    return`<div class="wi"${inSam?' style="background:rgba(200,40,40,.12)"':''}>
+      <span style="color:#4a6a3a">${w.label}</span>
+      <span style="color:#6a8a4a">${w.lat.toFixed(4)}N ${w.lng.toFixed(4)}E</span>
+      <span style="color:#4a5a3a">${(legDist/1000).toFixed(1)}km</span>
+      ${inSam?`<span style="color:#e44;font-size:8px" title="${samName}">⚠SAM</span>`:''}
+      <span class="wr" onclick="rmWp(${i})">✕</span></div>`;
+  }).join('')+`<div style="color:#5a7a4a;font-size:9px;padding:4px 5px;border-top:1px solid #1a2a12">
+    Total: ${(totalDist/1000).toFixed(1)} km + ${(distM(prevLat,prevLng,BASE.lat,BASE.lng)/1000).toFixed(1)} km RTB
+    = ${((totalDist+distM(prevLat,prevLng,BASE.lat,BASE.lng))/1000).toFixed(1)} km</div>`;
+}
+function rmWp(i){
+  sim.waypoints.splice(i,1);map.removeLayer(pWpM[i]);pWpM.splice(i,1);
+  sim.waypoints.forEach((w,j)=>w.label=`WP${j+1}`);
+  pWpM.forEach(m=>map.removeLayer(m));pWpM.length=0;
+  sim.waypoints.forEach(w=>{const m=L.marker([w.lat,w.lng],{icon:L.divIcon({className:'',iconSize:[22,26],iconAnchor:[11,13],
+    html:`<div style="width:9px;height:9px;border:2px solid #8ab45a;transform:rotate(45deg);background:rgba(80,130,60,.4);margin:0 auto"></div>
+    <div style="color:#aada6a;font:bold 8px 'Share Tech Mono',monospace;text-align:center;margin-top:1px;text-shadow:0 0 2px #000">${w.label}</div>`}),
+    interactive:false}).addTo(map);pWpM.push(m);});
+  updWpLine();renderWps();
+}
+
+// ═══════════════════════════════════════════════════════
+// LAUNCH
+// ═══════════════════════════════════════════════════════
+function launch(){
+  sim.missionType=document.getElementById('mType').value;
+  sim.cruiseAlt=parseInt(document.getElementById('pAlt').value)||200;
+  sim.bingoFuel=parseInt(document.getElementById('pBingo').value)||25;
+  sim.wind.dir=parseInt(document.getElementById('pWindDir').value)||270;
+  sim.wind.spd=parseInt(document.getElementById('pWindSpd').value)||5;
+
+  const a=aircraft;
+  a.lat=rE1.lat;a.lng=rE1.lng;a.heading=BASE.rwyHdg;
+  a.tas=0;a.alt=0;a.altASL=BASE.elev;a.vs=0;a.throttle=0;
+  a.bank=0;a.pitch=0;a.fuelKg=AC.fuelMass;a.onGround=true;a.stalling=false;
+  a.mass=AC.massEmpty+AC.fuelMass;
+
+  sim.phase='PREFLIGHT';sim.missionTime=0;sim.wpIdx=0;sim.rtb=false;
+  sim.manual=(sim.missionType==='FREE');sim.trail=[];sim.elevHist=[];
+
+  document.getElementById('plan').classList.add('hid');
+  ['topbar','phbar','fhud','phud','cthud','compass','thrBar','adiBox','windBox','elBox','bottombar'].forEach(id=>
+    document.getElementById(id).style.display='');
+  map.setView([a.lat,a.lng],15);
+
+  setTimeout(()=>{sim.phase='TAKEOFF';a.throttle=1;},2000);
+}
+
+// ═══════════════════════════════════════════════════════
+// ELEVATION
+// ═══════════════════════════════════════════════════════
+async function fetchE(lat,lng){
+  const k=`${lat.toFixed(4)},${lng.toFixed(4)}`;if(eCache.has(k))return eCache.get(k);
+  if(Date.now()-lastEQ<900)return gndElev;lastEQ=Date.now();
+  try{const r=await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(5)}&longitude=${lng.toFixed(5)}`);
+    const d=await r.json();if(d.elevation?.[0]!=null){const e=d.elevation[0];eCache.set(k,e);gndElev=e;return e;}}catch(e){}
+  return gndElev;
+}
+
+// ═══════════════════════════════════════════════════════
+// INPUT
+// ═══════════════════════════════════════════════════════
+window.addEventListener('keydown',e=>{
+  keys[e.key.toLowerCase()]=true;
+  if(e.key.toLowerCase()==='m'&&(sim.phase==='MISSION'||sim.phase==='ENROUTE'||sim.phase==='CLIMB'))sim.manual=!sim.manual;
+  if(e.key===' '){sim.paused=!sim.paused;e.preventDefault();}
+  if(e.key==='Tab'){e.preventDefault();
+    if(sim.detTargets.length>0){const ci=sim.detTargets.findIndex(t=>t.id===sim.trackedTgt);
+      sim.trackedTgt=sim.detTargets[(ci+1)%sim.detTargets.length].id;}}
+  if(e.key==='1')document.querySelector('[data-ly="topo"]')?.click();
+  if(e.key==='2')document.querySelector('[data-ly="sat"]')?.click();
+  if(e.key==='3')document.querySelector('[data-ly="dark"]')?.click();
+});
+window.addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
+
+// ═══════════════════════════════════════════════════════
+// UTILITY
+// ═══════════════════════════════════════════════════════
+function distM(la1,lo1,la2,lo2){const dy=(la2-la1)*ML,dx=(lo2-lo1)*MLn;return Math.sqrt(dx*dx+dy*dy);}
+function bearTo(la1,lo1,la2,lo2){return((Math.atan2((lo2-lo1)*MLn,(la2-la1)*ML)*R)%360+360)%360;}
+function clamp(v,mn,mx){return Math.max(mn,Math.min(mx,v));}
+
+// ═══════════════════════════════════════════════════════
+// PHYSICS SIMULATION
+// ═══════════════════════════════════════════════════════
+let lt=performance.now();
+
+function tick(now){
+  requestAnimationFrame(tick);
+  const dt=Math.min((now-lt)/1000,.04);lt=now;
+  if(sim.paused||dt<=0||sim.phase==='PLANNING')return;
+  sim.missionTime+=dt;fc++;
+  const a=aircraft;
+
+  // ── MASS ──
+  a.mass = AC.massEmpty + a.fuelKg;
+  a.weight = a.mass * G;
+
+  // ── ATMOSPHERE ──
+  const atm = isa(a.altASL);
+  a.rho = atm.rho;
+
+  // ── WIND ──
+  // Wind FROM direction → wind vector
+  const wRad = (sim.wind.dir + 180) * D; // direction wind is GOING
+  const wx = Math.sin(wRad) * sim.wind.spd;
+  const wy = Math.cos(wRad) * sim.wind.spd;
+
+  // ── DYNAMIC PRESSURE ──
+  const q = 0.5 * a.rho * a.tas * a.tas;
+  const qS = q * AC.S;
+
+  // ── STALL SPEED ──
+  const nLoad = Math.max(Math.abs(a.gLoad), 1);
+  const vsStall = a.mass > 0 ? Math.sqrt((2 * a.weight * nLoad) / (a.rho * AC.S * AC.CLmax)) : 15;
+  const vsStall1g = a.mass > 0 ? Math.sqrt((2 * a.weight) / (a.rho * AC.S * AC.CLmax)) : 15;
+
+  // ── INPUT ──
+  const manual = sim.manual || sim.missionType === 'FREE';
+  let cmdBank = 0;   // target bank angle
+  let cmdPitch = 0;  // target pitch (simplified: climb/descend intent)
+  let cmdThr = a.throttle;
+
+  if(manual && !a.onGround){
+    if(keys['a']||keys['arrowleft']) cmdBank = -55;
+    else if(keys['d']||keys['arrowright']) cmdBank = 55;
+    else cmdBank = 0;
+
+    if(keys['w']||keys['arrowup']) cmdThr = Math.min(1, a.throttle + 1.2*dt);
+    if(keys['s']||keys['arrowdown']) cmdThr = Math.max(0, a.throttle - 1.0*dt);
+    a.throttle = cmdThr;
+
+    if(keys['q']) cmdPitch = -8; // nose down
+    if(keys['e']) cmdPitch = 8;  // nose up
+  }
+
+  // ── AUTOPILOT (for non-manual phases) ──
+  if(!manual || a.onGround){
+    const ph=sim.phase;
+
+    if(ph==='TAKEOFF'){
+      a.throttle=1;cmdBank=0;
+      if(a.tas >= 45 && a.onGround) cmdPitch = 10; // rotate
+    }
+    else if(ph==='CLIMB'){
+      a.throttle=1;
+      if(sim.waypoints.length>0){
+        const wp=sim.waypoints[0];
+        cmdBank=calcBankToTarget(a,wp.lat,wp.lng,dt);
+      }
+      const altErr = (gndElev + sim.cruiseAlt) - a.altASL;
+      cmdPitch = clamp(altErr * 0.1, -5, 12);
+      if(altErr < 20) sim.phase = 'ENROUTE';
+    }
+    else if(ph==='ENROUTE'){
+      a.throttle=0.75;
+      const wp=sim.waypoints[sim.wpIdx]||sim.waypoints[0];
+      if(wp) cmdBank=calcBankToTarget(a,wp.lat,wp.lng,dt);
+      // hold altitude
+      const altErr = (gndElev + sim.cruiseAlt) - a.altASL;
+      cmdPitch = clamp(altErr * 0.05, -5, 5);
+
+      if(wp && distM(a.lat,a.lng,wp.lat,wp.lng)<300){sim.phase='MISSION';sim.wpIdx=0;}
+    }
+    else if(ph==='MISSION' && !manual){
+      const wp=sim.waypoints[sim.wpIdx];
+      const mt=sim.missionType;
+      if(wp){
+        const dist=distM(a.lat,a.lng,wp.lat,wp.lng);
+
+        if(mt==='ISR_ROUTE'){
+          // Fly waypoints sequentially, cruise speed
+          cmdBank=calcBankToTarget(a,wp.lat,wp.lng,dt);a.throttle=0.75;
+          if(dist<250){sim.wpIdx++;if(sim.wpIdx>=sim.waypoints.length){sim.phase='RTB';sim.rtb=true;}}
+        }
+        else if(mt==='ISR_AREA'){
+          // Orbit each WP for surveillance, then move on
+          if(dist<500){
+            const orbitBear=(bearTo(a.lat,a.lng,wp.lat,wp.lng)+90)%360;
+            cmdBank=calcBankToHdg(a,orbitBear,dt);a.throttle=0.35;
+            sim.loiterT+=dt;
+            if(sim.loiterT>20){sim.loiterT=0;sim.wpIdx++;
+              if(sim.wpIdx>=sim.waypoints.length){sim.phase='RTB';sim.rtb=true;}}
+          }else{
+            cmdBank=calcBankToTarget(a,wp.lat,wp.lng,dt);a.throttle=0.7;
+          }
+        }
+        else if(mt==='POINT_SURV'){
+          // Fly to WP1, then loiter indefinitely in orbit
+          if(sim.wpIdx===0&&dist<500){
+            // tight orbit around WP1
+            const orbitBear=(bearTo(a.lat,a.lng,wp.lat,wp.lng)+85)%360;
+            cmdBank=calcBankToHdg(a,orbitBear,dt);a.throttle=0.3;
+            sim.loiterT+=dt;
+            // status update every 30s
+          }else if(sim.wpIdx>0){
+            // if multiple WPs, fly to each then orbit last
+            cmdBank=calcBankToTarget(a,wp.lat,wp.lng,dt);a.throttle=0.7;
+            if(dist<250){sim.wpIdx++;if(sim.wpIdx>=sim.waypoints.length)sim.wpIdx=sim.waypoints.length-1;}
+          }else{
+            cmdBank=calcBankToTarget(a,wp.lat,wp.lng,dt);a.throttle=0.75;
+          }
+        }
+        else if(mt==='SIGINT'){
+          // Sweep pattern: fly to each WP, slow orbit to "listen", move on
+          if(dist<600){
+            const orbitBear=(bearTo(a.lat,a.lng,wp.lat,wp.lng)+90)%360;
+            cmdBank=calcBankToHdg(a,orbitBear,dt);a.throttle=0.35;
+            sim.loiterT+=dt;
+            // "scan" emitters — detect EMITTER type targets with extended range
+            sim.targets.forEach(t=>{
+              if(t.type==='EMITTER'){
+                const eDist=distM(a.lat,a.lng,t.lat,t.lng);
+                if(eDist<4000){t.detected=true;t.lastSeen=sim.missionTime;
+                  if(!sim.detTargets.includes(t))sim.detTargets.push(t);}
+              }
+            });
+            if(sim.loiterT>25){sim.loiterT=0;sim.wpIdx++;
+              if(sim.wpIdx>=sim.waypoints.length){sim.phase='RTB';sim.rtb=true;}}
+          }else{
+            cmdBank=calcBankToTarget(a,wp.lat,wp.lng,dt);a.throttle=0.7;
+          }
+        }
+        else if(mt==='STRIKE'){
+          // High speed ingress to WP, low altitude, fast flyover then RTB
+          // Terrain following — try to stay low
+          const tgtAlt=80;
+          const altErrStrike=((gndElev+tgtAlt)-a.altASL);
+          cmdPitch=clamp(altErrStrike*0.1,-8,8);
+          cmdBank=calcBankToTarget(a,wp.lat,wp.lng,dt);
+          a.throttle=0.95; // max speed ingress
+          if(dist<200){
+            // "payload delivered" at WP
+            sim.wpIdx++;
+            if(sim.wpIdx>=sim.waypoints.length){sim.phase='RTB';sim.rtb=true;}
+            sim.warnings.push('✦ PAYLOAD DELIVERED');
+          }
+        }
+      }
+      // Altitude hold (except STRIKE which handles its own)
+      if(mt!=='STRIKE'){
+        const altErr=(gndElev+sim.cruiseAlt)-a.altASL;
+        cmdPitch=clamp(altErr*0.05,-5,5);
+      }
+    }
+    else if(ph==='RTB'){
+      cmdBank=calcBankToTarget(a,BASE.lat,BASE.lng,dt);
+      a.throttle=0.7;
+      const altErr=(gndElev+sim.cruiseAlt)-a.altASL;
+      cmdPitch=clamp(altErr*0.05,-5,5);
+      if(distM(a.lat,a.lng,BASE.lat,BASE.lng)<2500)sim.phase='APPROACH';
+    }
+    else if(ph==='APPROACH'){
+      const dist=distM(a.lat,a.lng,BASE.lat,BASE.lng);
+      cmdBank=calcBankToTarget(a,BASE.lat,BASE.lng,dt);
+      const glidePath=dist*Math.tan(3*D)+BASE.elev+10;
+      cmdPitch=clamp((glidePath-a.altASL)*0.08,-6,3);
+      a.throttle=clamp(0.1+dist/10000,0.05,0.5);
+      if(a.alt<=2&&dist<200){sim.phase='LANDING';a.onGround=true;}
+    }
+    else if(ph==='LANDING'){
+      a.throttle=0;cmdBank=0;cmdPitch=0;
+    }
+  }
+
+  if(sim.missionType==='FREE'&&!a.onGround&&(sim.phase==='CLIMB'||sim.phase==='ENROUTE')){
+    sim.phase='MISSION';
+  }
+
+  // ── BANK DYNAMICS ──
+  const bankErr = cmdBank - a.bank;
+  const bankRate = clamp(bankErr * 3, -AC.bankRateMax, AC.bankRateMax);
+  a.bank += bankRate * dt;
+  a.bank = clamp(a.bank, -70, 70);
+
+  // ── G-LOAD from bank (level turn) ──
+  if(!a.onGround && Math.abs(a.bank)>1){
+    a.gLoad = 1 / Math.cos(a.bank * D);
+  } else {
+    a.gLoad = 1;
+  }
+  a.gLoad = clamp(a.gLoad, AC.gLimitNeg, AC.gLimitPos);
+
+  // ── PITCH DYNAMICS ──
+  const pitchErr = cmdPitch - a.pitch;
+  a.pitch += clamp(pitchErr * 2, -AC.pitchRateMax, AC.pitchRateMax) * dt;
+  a.pitch = clamp(a.pitch, -20, 20);
+
+  // ── LIFT & DRAG ──
+  if(a.onGround){
+    a.cl = 0;
+    a.lift = 0;
+    a.cd = AC.CD0;
+    a.drag = qS * a.cd;
+    a.stalling = false;
+  } else {
+    if(a.tas > 2){
+      a.cl = (a.weight * a.gLoad) / (qS || 1);
+    } else {
+      a.cl = 0;
+    }
+    a.stalling = (a.cl > AC.CLmax || a.tas < vsStall1g * 0.9) && a.alt > 2;
+    if(a.stalling) a.cl = AC.CLmax * 0.5;
+    a.lift = qS * a.cl;
+    const CDi = AC.k * a.cl * a.cl;
+    a.cd = AC.CD0 + CDi;
+    a.drag = qS * a.cd;
+  }
+
+  // ── GROUND EFFECT ──
+  // Reduces induced drag near ground
+  if(a.alt < AC.b && a.alt > 0){
+    const geFactor = 1 - 0.4 * Math.exp(-2 * a.alt / AC.b);
+    a.drag *= geFactor; // less drag in ground effect
+    a.lift *= (1 + (1-geFactor)*0.5); // slightly more lift
+  }
+
+  // ── THRUST ──
+  // Thrust decreases with altitude (less air)
+  const thrustAvail = AC.thrustMax * (a.rho / 1.225) * 0.9 + AC.thrustMax * 0.1;
+  a.thrust = AC.thrustIdle + (thrustAvail - AC.thrustIdle) * a.throttle;
+
+  // ── FUEL BURN ──
+  const fuelBurn = a.thrust * AC.fuelFlow * dt; // kg
+  a.fuelKg = Math.max(0, a.fuelKg - fuelBurn);
+  const fuelPct = (a.fuelKg / AC.fuelMass) * 100;
+
+  // Bingo fuel RTB
+  if(fuelPct <= sim.bingoFuel && !sim.rtb && (sim.phase==='MISSION'||sim.phase==='ENROUTE')){
+    sim.phase='RTB';sim.rtb=true;
+  }
+
+  // ── EQUATIONS OF MOTION ──
+  if(a.onGround){
+    // Ground roll
+    const netForce = a.thrust - a.drag - a.mass * G * 0.03; // rolling friction
+    const accel = netForce / a.mass;
+    a.tas = Math.max(0, a.tas + accel * dt);
+
+    // Heading on runway
+    const hRad = a.heading * D;
+    a.lat += (Math.cos(hRad) * a.tas * dt) / ML;
+    a.lng += (Math.sin(hRad) * a.tas * dt) / MLn;
+
+    // Liftoff check
+    const liftForce = 0.5 * a.rho * a.tas * a.tas * AC.S * AC.CLmax * 0.7;
+    if(liftForce > a.weight && a.pitch > 3 && sim.phase==='TAKEOFF'){
+      a.onGround = false;
+      sim.phase = 'CLIMB';
+    }
+
+    a.vs = 0; a.alt = 0; a.altASL = gndElev;
+  } else {
+    // ── AIRBORNE PHYSICS ──
+    const pitchRad = a.pitch * D;
+    const thrustX = a.thrust * Math.cos(pitchRad);
+
+    const netAccel = (thrustX - a.drag - a.weight * Math.sin(pitchRad)) / a.mass;
+    a.tas += netAccel * dt;
+    a.tas = clamp(a.tas, 0, AC.Vne * 1.1);
+
+    const targetVs = a.tas * Math.sin(pitchRad);
+    a.vs += (targetVs - a.vs) * 3.0 * dt;
+    a.vs = clamp(a.vs, -60, 40);
+
+    if(a.stalling){
+      a.vs -= 15 * dt;
+      a.pitch = Math.max(a.pitch - 10 * dt, -20);
+    }
+
+    a.altASL += a.vs * dt;
+    a.alt = a.altASL - gndElev;
+
+    if(a.alt <= 0 && sim.phase !== 'APPROACH' && sim.phase !== 'LANDING'){
+      a.alt = 0; a.altASL = gndElev; a.onGround = true;
+      a.vs = 0; a.tas = Math.max(0, a.tas * 0.3);
+      sim.phase = 'LANDING';
+    }
+
+    if(a.tas > 5 && Math.abs(a.bank) > 0.5){
+      const turnRate = (G * Math.tan(a.bank * D)) / a.tas;
+      a.heading += turnRate * R * dt;
+    }
+    a.heading = ((a.heading % 360) + 360) % 360;
+
+    const hRad = a.heading * D;
+    const tasN = Math.cos(hRad) * a.tas;
+    const tasE = Math.sin(hRad) * a.tas;
+    const gsN = tasN + wy;
+    const gsE = tasE + wx;
+    a.gs = Math.sqrt(gsN * gsN + gsE * gsE);
+    a.lat += (gsN * dt) / ML;
+    a.lng += (gsE * dt) / MLn;
+  }
+
+  // ── DERIVED VALUES ──
+  a.ias = a.tas * Math.sqrt(a.rho / 1.225); // IAS from TAS
+  a.mach = a.tas / atm.a;
+  a.aoa = a.cl > 0 ? (a.cl / (2 * Math.PI * 0.8)) * R : 0; // simplified
+  a.ld = a.cd > 0.0001 ? a.cl / a.cd : 0;
+
+  // ── ELEVATION ──
+  if(fc%50===0) fetchE(a.lat,a.lng);
+
+  // ── TRAIL ──
+  if(fc%6===0&&!a.onGround){sim.trail.push([a.lat,a.lng]);if(sim.trail.length>600)sim.trail.shift();}
+
+  // ── TARGETS ──
+  sim.warnings=[];sim.detTargets=[];
+  const sR=2500;
+  for(let i=0;i<sim.targets.length;i++){
+    const t=sim.targets[i];t.lat+=t.vlat*dt;t.lng+=t.vlng*dt;
+    const dist=distM(a.lat,a.lng,t.lat,t.lng);
+    const ang=bearTo(a.lat,a.lng,t.lat,t.lng);
+    let ad=ang-a.heading;while(ad>180)ad-=360;while(ad<-180)ad+=360;
+    if(dist<sR&&Math.abs(ad)<25){t.detected=true;t.lastSeen=sim.missionTime;sim.detTargets.push(t);
+      if(t.threat==='HIGH')sim.warnings.push(`⚠ HIGH THREAT: ${t.id}`);}
+    else if(sim.missionTime-t.lastSeen>5)t.detected=false;
+    const m=tMark[i];m.setLatLng([t.lat,t.lng]);
+    const al=t.detected?.9:(sim.missionTime-t.lastSeen<5?.3:0);
+    m.setStyle({fillOpacity:al,opacity:al,color:t.id===sim.trackedTgt?'#fff':TC[t.threat]});
+  }
+
+  SAM.forEach(s=>{const d=distM(a.lat,a.lng,s.lat,s.lng);
+    if(d<s.r)sim.warnings.push(`⚠ IN SAM: ${s.name}`);
+    else if(d<s.r*1.3)sim.warnings.push(`SAM PROX: ${s.name}`);});
+  if(fuelPct<=sim.bingoFuel&&fuelPct>0)sim.warnings.push('⛽ BINGO FUEL');
+
+  // ── ELEV HISTORY ──
+  if(fc%20===0){sim.elevHist.push({g:gndElev,d:a.altASL});if(sim.elevHist.length>60)sim.elevHist.shift();}
+
+  updateVis();
+}
+
+function calcBankToTarget(a,lat,lng,dt){
+  const tgtHdg=bearTo(a.lat,a.lng,lat,lng);
+  return calcBankToHdg(a,tgtHdg,dt);
+}
+function calcBankToHdg(a,tgtHdg,dt){
+  let diff=tgtHdg-a.heading;while(diff>180)diff-=360;while(diff<-180)diff+=360;
+  // proportional bank command
+  return clamp(diff*1.5,-45,45);
+}
+
+// ═══════════════════════════════════════════════════════
+// VISUAL UPDATE
+// ═══════════════════════════════════════════════════════
+function updateVis(){
+  const a=aircraft;
+  dMark.setLatLng([a.lat,a.lng]);
+  const r=document.getElementById('dRot');if(r)r.setAttribute('transform',`rotate(${a.heading})`);
+  map.panTo([a.lat,a.lng],{animate:false});
+
+  // sensor cone
+  const hf=25;const pts=[[a.lat,a.lng]];
+  for(let i=a.heading-hf;i<=a.heading+hf;i+=3){
+    const r2=i*D;pts.push([a.lat+(Math.cos(r2)*2500)/ML,a.lng+(Math.sin(r2)*2500)/MLn]);}
+  pts.push([a.lat,a.lng]);sCone.setLatLngs(pts);
+  tLine.setLatLngs(sim.trail);
+
+  // wp line
+  if(sim.waypoints.length>0){
+    const c=[[a.lat,a.lng]];const s=sim.wpIdx||0;
+    for(let i=s;i<sim.waypoints.length;i++)c.push([sim.waypoints[i].lat,sim.waypoints[i].lng]);
+    if(sim.phase==='RTB'||sim.phase==='APPROACH')c.push([BASE.lat,BASE.lng]);
+    wLine.setLatLngs(c);
+  }
+
+  // ── HUD VALUES ──
+  const vsStall1g = Math.sqrt((2*a.weight)/(a.rho*AC.S*AC.CLmax));
+  const nL=Math.max(Math.abs(a.gLoad),1);
+  const vsStallT = vsStall1g * Math.sqrt(nL);
+
+  txt('xIas',`${Math.round(a.ias*3.6)} km/h`);
+  txt('xTas',`${Math.round(a.tas*3.6)} km/h`);
+  txt('xGs',`${Math.round(a.gs*3.6)} km/h`);
+  txt('xMach',a.mach.toFixed(3));
+  txt('xAgl',`${Math.round(a.alt)} m`);
+  txt('xAsl',`${Math.round(a.altASL)} m`);
+  const vsEl=document.getElementById('xVs');
+  vsEl.textContent=`${a.vs>0?'+':''}${a.vs.toFixed(1)} m/s`;
+  vsEl.style.color=a.vs>1?'#4a8':a.vs<-5?'#e44':'#8ab45a';
+  txt('xHdg',`${Math.round(a.heading)}°`);
+  const fEl=document.getElementById('xFuel');
+  const fPct=(a.fuelKg/AC.fuelMass)*100;
+  fEl.textContent=`${fPct.toFixed(1)}%`;fEl.style.color=fPct<20?'#e44':fPct<40?'#da4':'#8ab45a';
+  txt('xMass',`${a.mass.toFixed(1)} kg`);
+  txt('xThr',`${Math.round(a.throttle*100)}%`);
+  txt('xWp',sim.waypoints[sim.wpIdx]?.label||(sim.phase==='RTB'||sim.phase==='APPROACH'?'BASE':'--'));
+  // WP distance
+  const curWp=sim.waypoints[sim.wpIdx];
+  if(curWp){txt('xWpD',`${(distM(a.lat,a.lng,curWp.lat,curWp.lng)/1000).toFixed(1)} km`);}
+  else if(sim.phase==='RTB'||sim.phase==='APPROACH'){txt('xWpD',`${(distM(a.lat,a.lng,BASE.lat,BASE.lng)/1000).toFixed(1)} km`);}
+  else{txt('xWpD','--');}
+  txt('xHome',`${(distM(a.lat,a.lng,BASE.lat,BASE.lng)/1000).toFixed(1)} km`);
+
+  // Aero
+  txt('xAoa',`${a.aoa.toFixed(1)}°`);
+  const bEl=document.getElementById('xBank');bEl.textContent=`${a.bank.toFixed(1)}°`;
+  bEl.style.color=Math.abs(a.bank)>50?'#da4':'#8ab45a';
+  const gEl=document.getElementById('xG');gEl.textContent=`${a.gLoad.toFixed(2)}g`;
+  gEl.style.color=a.gLoad>3.5?'#e44':a.gLoad>2.5?'#da4':'#8ab45a';
+  txt('xLift',`${Math.round(a.lift)} N`);
+  txt('xDrag',`${Math.round(a.drag)} N`);
+  txt('xThrust',`${Math.round(a.thrust)} N`);
+  txt('xWeight',`${Math.round(a.weight)} N`);
+  txt('xCl',a.cl.toFixed(4));txt('xCd',a.cd.toFixed(5));txt('xLd',a.ld.toFixed(1));
+  txt('xRho',a.rho.toFixed(4));
+  txt('xVstall',`${Math.round(vsStall1g*3.6)} km/h`);
+  txt('xVst',`${Math.round(vsStallT*3.6)} km/h`);
+  txt('xVne',`${Math.round(AC.Vne*3.6)} km/h`);
+
+  // stall speed color
+  const vsEl2=document.getElementById('xVstall');
+  vsEl2.style.color=a.ias<vsStall1g*1.1?'#e44':'#8ab45a';
+
+  // Phase
+  setBg('phB',sim.phase,sim.phase==='MISSION'?'#aada6a':sim.phase==='RTB'?'#da4':'#8ab45a');
+  const msnNames={ISR_ROUTE:'ROUTE',ISR_AREA:'AREA',POINT_SURV:'SURV',SIGINT:'SIGINT',STRIKE:'STRIKE',FREE:'FREE'};
+  setBg('msnB',msnNames[sim.missionType]||'--',sim.missionType==='STRIKE'?'#da4':sim.missionType==='SIGINT'?'#8a6aaa':'#6a8a4a');
+  setBg('ctrlB',sim.manual?'MANUAL':'AUTO',sim.manual?'#da4':'#4a8a4a');
+  txt('met',`MET ${fmt(sim.missionTime)}`);
+
+  // Phase bar
+  const phs=['PREFLIGHT','TAKEOFF','CLIMB','ENROUTE','MISSION','RTB','APPROACH','LANDING'];
+  const ci=phs.indexOf(sim.phase);
+  document.querySelectorAll('.ph').forEach((el,i)=>{el.classList.remove('act','dn');
+    if(i===ci)el.classList.add('act');else if(i<ci)el.classList.add('dn');});
+
+  // Throttle bar
+  document.getElementById('thrFill').style.height=`${a.throttle*100}%`;
+
+  // Contacts
+  document.getElementById('ctCnt').textContent=sim.detTargets.length;
+  const cl2=document.getElementById('ctList');
+  cl2.innerHTML=sim.detTargets.length===0?'<div style="color:#3a4a2a">--</div>':
+    sim.detTargets.map(t=>`<div class="ct-r${t.id===sim.trackedTgt?' trk':''}" style="color:${t.id===sim.trackedTgt?'#fff':TC[t.threat]}">
+      <b>${t.id}</b> ${t.type}<span class="ct-thr" style="float:right">${t.threat}</span></div>`).join('');
+
+  // Warnings
+  const wEl=document.getElementById('warn');
+  if(sim.warnings.length>0){wEl.textContent=sim.warnings[0];wEl.style.display='block';}else wEl.style.display='none';
+
+  // STALL
+  document.getElementById('stall').style.display=a.stalling?'block':'none';
+
+  drawCompass(a.heading);
+  drawADI(a.bank,a.pitch);
+  drawWind();
+  drawElev();
+}
+
+function txt(id,v){document.getElementById(id).textContent=v;}
+function setBg(id,t,c){const e=document.getElementById(id);e.textContent=t;e.style.color=c;e.style.background=c+'18';e.style.border=`1px solid ${c}40`;}
+
+function drawCompass(h){
+  const cv=document.getElementById('compCv'),c=cv.getContext('2d'),cx=38,cy=38,r=32;
+  c.clearRect(0,0,76,76);c.globalAlpha=.75;
+  c.beginPath();c.arc(cx,cy,r,0,T2);c.fillStyle='rgba(8,12,6,.85)';c.fill();
+  c.strokeStyle='#2a3a1a';c.lineWidth=1;c.stroke();
+  c.save();c.translate(cx,cy);c.rotate(-h*D);
+  ['N','E','S','W'].forEach((d,i)=>{const a=i*90*D;c.fillStyle=i===0?'#e44':'#4a6a3a';
+    c.font='bold 9px "Share Tech Mono",monospace';c.textAlign='center';c.textBaseline='middle';
+    c.fillText(d,Math.sin(a)*(r-9),-Math.cos(a)*(r-9));});
+  for(let i=0;i<36;i++){const a=i*10*D,inn=i%9===0?r-14:r-5;
+    c.beginPath();c.moveTo(Math.sin(a)*inn,-Math.cos(a)*inn);c.lineTo(Math.sin(a)*(r-2),-Math.cos(a)*(r-2));
+    c.strokeStyle=i%9===0?'#6a8a4a':'#2a3a1a';c.lineWidth=i%9===0?1.5:.5;c.stroke();}
+  c.restore();
+  c.beginPath();c.moveTo(cx,cy-r+1);c.lineTo(cx-3,cy-r-5);c.lineTo(cx+3,cy-r-5);c.closePath();c.fillStyle='#8ab45a';c.fill();
+  c.globalAlpha=1;
+}
+
+function drawADI(bank,pitch){
+  const cv=document.getElementById('adiCv'),c=cv.getContext('2d'),W=150,H=150,cx=75,cy=75;
+  c.clearRect(0,0,W,H);
+  c.save();c.translate(cx,cy);c.rotate(-bank*D);
+  // sky/ground
+  const pitchOff=pitch*3;
+  c.fillStyle='#1a2a3a';c.fillRect(-100,-100+pitchOff,200,100); // sky
+  c.fillStyle='#2a1a0a';c.fillRect(-100,0+pitchOff,200,100);    // ground
+  c.strokeStyle='#fff';c.lineWidth=1;c.beginPath();c.moveTo(-80,pitchOff);c.lineTo(80,pitchOff);c.stroke();
+  // pitch lines
+  for(let p=-20;p<=20;p+=5){
+    if(p===0)continue;
+    const y=pitchOff-p*3;const w=p%10===0?30:15;
+    c.beginPath();c.moveTo(-w,y);c.lineTo(w,y);c.strokeStyle='rgba(255,255,255,.4)';c.lineWidth=.5;c.stroke();
+    if(p%10===0){c.fillStyle='rgba(255,255,255,.5)';c.font='7px "Share Tech Mono"';c.textAlign='right';c.fillText(`${p}`,-(w+3),y+3);}
+  }
+  c.restore();
+  // fixed aircraft symbol
+  c.strokeStyle='#aada6a';c.lineWidth=2;
+  c.beginPath();c.moveTo(cx-30,cy);c.lineTo(cx-10,cy);c.lineTo(cx,cy+6);c.lineTo(cx+10,cy);c.lineTo(cx+30,cy);c.stroke();
+  // border
+  c.beginPath();c.arc(cx,cy,74,0,T2);c.strokeStyle='#2a3a1a';c.lineWidth=1;c.stroke();
+  // bank indicator
+  c.save();c.translate(cx,cy);
+  for(let i=-60;i<=60;i+=10){
+    const a=(i-90)*D;const inner=i%30===0?66:70;
+    c.beginPath();c.moveTo(Math.cos(a)*inner,Math.sin(a)*inner);c.lineTo(Math.cos(a)*74,Math.sin(a)*74);
+    c.strokeStyle=i===0?'#e44':Math.abs(i)>45?'#da4':'#4a6a3a';c.lineWidth=i%30===0?1.5:.5;c.stroke();
+  }
+  c.restore();
+}
+
+function drawWind(){
+  const cv=document.getElementById('windCv'),c=cv.getContext('2d');
+  c.clearRect(0,0,80,80);c.globalAlpha=.75;
+  c.fillStyle='rgba(8,12,6,.85)';c.fillRect(0,0,80,80);
+  c.strokeStyle='#2a3a1a';c.strokeRect(0,0,80,80);
+  const cx=40,cy=44;
+  // wind arrow (FROM direction)
+  const wRad=(sim.wind.dir)*D;
+  c.save();c.translate(cx,cy);c.rotate(wRad);
+  c.beginPath();c.moveTo(0,-24);c.lineTo(0,20);c.strokeStyle='#4a8a9a';c.lineWidth=2;c.stroke();
+  c.beginPath();c.moveTo(0,-24);c.lineTo(-5,-16);c.lineTo(5,-16);c.closePath();c.fillStyle='#4a8a9a';c.fill();
+  c.restore();
+  c.fillStyle='#4a7a8a';c.font='8px "Share Tech Mono",monospace';c.textAlign='center';
+  c.fillText(`${sim.wind.dir}°/${sim.wind.spd}m/s`,40,10);
+  c.fillStyle='#3a5a4a';c.fillText('WIND',40,78);
+  c.globalAlpha=1;
+}
+
+function drawElev(){
+  const cv=document.getElementById('elCv'),p=document.getElementById('elBox');if(!p)return;
+  cv.width=p.clientWidth;cv.height=p.clientHeight;
+  const c=cv.getContext('2d'),W=cv.width,H=cv.height,h=sim.elevHist;if(h.length<2)return;
+  c.clearRect(0,0,W,H);const mx=Math.max(...h.map(x=>x.d),300),mn=Math.min(...h.map(x=>x.g),0),rng=mx-mn+50;
+  c.beginPath();c.moveTo(0,H);
+  for(let i=0;i<h.length;i++)c.lineTo((i/(h.length-1))*W,H-((h[i].g-mn)/rng)*H);
+  c.lineTo(W,H);c.closePath();c.fillStyle='rgba(40,60,30,.5)';c.fill();
+  c.beginPath();for(let i=0;i<h.length;i++){const x=(i/(h.length-1))*W,y=H-((h[i].g-mn)/rng)*H;i===0?c.moveTo(x,y):c.lineTo(x,y);}
+  c.strokeStyle='#4a6a3a';c.lineWidth=1;c.stroke();
+  c.beginPath();for(let i=0;i<h.length;i++){const x=(i/(h.length-1))*W,y=H-((h[i].d-mn)/rng)*H;i===0?c.moveTo(x,y):c.lineTo(x,y);}
+  c.strokeStyle='#8ab45a';c.lineWidth=1.5;c.stroke();
+}
+
+function fmt(t){const m=Math.floor(t/60),s=Math.floor(t%60);return`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;}
+
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
