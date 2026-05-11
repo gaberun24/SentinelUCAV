@@ -66,7 +66,7 @@ body{background:#0a0c08;overflow:hidden;font-family:'Share Tech Mono','Courier N
 
 #adiBox{width:140px;height:140px;background:rgba(8,12,6,.85);border:1px solid #2a3a1a;border-radius:3px;overflow:hidden;align-self:center}
 
-#lsw{display:flex;gap:1px;background:rgba(8,12,6,.85);border:1px solid #2a3a1a;border-radius:3px;padding:2px;align-self:stretch}
+#lsw{position:fixed;bottom:28px;right:6px;z-index:1050;display:flex;gap:1px;background:rgba(8,12,6,.92);border:1px solid #2a3a1a;border-radius:3px;padding:2px}
 .lb{background:none;border:1px solid transparent;color:#5a7a4a;padding:2px 6px;font-size:8px;
   font-family:inherit;cursor:pointer;border-radius:2px;flex:1;text-align:center}
 .lb.a{background:#2a3a1a;color:#aada6a;border-color:#3a5a2a}
@@ -308,11 +308,6 @@ option{background:#0a0c08;color:#8ab45a}
 
   <div id="adiBox"><canvas id="adiCv" width="140" height="140"></canvas></div>
 
-  <div id="lsw" class="cl">
-    <button class="lb a" data-ly="topo">TOPO</button>
-    <button class="lb" data-ly="sat">SAT</button>
-    <button class="lb" data-ly="dark">DARK</button>
-  </div>
 </div>
 
 <!-- CENTER STATUS -->
@@ -327,6 +322,13 @@ option{background:#0a0c08;color:#8ab45a}
 <div id="stall" class="ov">STALL</div>
 <div id="stallProt" class="ov">STALL PROT</div>
 <div id="evading" class="ov">⚡ EVADING</div>
+
+<!-- MAP LAYERS (always visible) -->
+<div id="lsw" class="ov cl">
+  <button class="lb a" data-ly="topo">TOPO</button>
+  <button class="lb" data-ly="sat">SAT</button>
+  <button class="lb" data-ly="dark">DARK</button>
+</div>
 
 <!-- ELEVATION -->
 <div id="elBox" class="ov" style="display:none"><canvas id="elCv"></canvas></div>
