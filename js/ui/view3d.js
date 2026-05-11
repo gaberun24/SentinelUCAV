@@ -2,13 +2,18 @@ import * as THREE from 'three';
 import { DEG, BASE, SAM_SITES } from '../core/config.js';
 import { getCachedElev, batchElevation } from '../core/elevation.js';
 
-const GRID = 25;
-const SPACING = 200;
+const TILE_ZOOM = 14;
+const TILE_RANGE = 2;
+const TILE_PX = 256;
+const GRID_N = TILE_RANGE * 2 + 1;
+const TEX_SIZE = GRID_N * TILE_PX;
+const SEGMENTS = 64;
 const ML = 111320;
 const BASE_ELEV = 170;
 
 let scene, camera, renderer;
 let terrainMesh;
+let tileCanvas, tileCtx, tileTex;
 let uavGroup;
 let samGroups = [];
 let trailLine;
@@ -17,24 +22,54 @@ let elevTimer = 0;
 let fetchTimer = 0;
 let cLat = BASE.lat, cLng = BASE.lng;
 
+let loadedTiles = {};
+let centerTX = -1, centerTY = -1;
+
+function _latToTile(lat, zoom) {
+  const n = 1 << zoom;
+  const r = lat * DEG;
+  return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n);
+}
+function _lngToTile(lng, zoom) {
+  return Math.floor((lng + 180) / 360 * (1 << zoom));
+}
+function _tileToLat(ty, zoom) {
+  const n = 1 << zoom;
+  return Math.atan(Math.sinh(Math.PI * (1 - 2 * ty / n))) / DEG;
+}
+function _tileToLng(tx, zoom) {
+  return tx / (1 << zoom) * 360 - 180;
+}
+
 export function init3D() {
   const canvas = document.getElementById('view3d');
   if (!canvas) return;
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x101a0c);
-  scene.fog = new THREE.FogExp2(0x101a0c, 0.00008);
+  scene.background = new THREE.Color(0x6699CC);
+  scene.fog = new THREE.Fog(0x8FAABB, 6000, 14000);
 
-  camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 1, 15000);
+  camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 1, 20000);
 
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-  scene.add(new THREE.AmbientLight(0xaaccaa, 0.9));
-  const sun = new THREE.DirectionalLight(0xffeedd, 1.0);
-  sun.position.set(1000, 3000, 2000);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+  sun.position.set(2000, 5000, 3000);
   scene.add(sun);
-  scene.add(new THREE.HemisphereLight(0xaaccee, 0x886644, 0.4));
+  scene.add(new THREE.HemisphereLight(0x87CEEB, 0x8B7355, 0.3));
+
+  tileCanvas = document.createElement('canvas');
+  tileCanvas.width = TEX_SIZE;
+  tileCanvas.height = TEX_SIZE;
+  tileCtx = tileCanvas.getContext('2d');
+  tileCtx.fillStyle = '#4a6a3a';
+  tileCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+
+  tileTex = new THREE.CanvasTexture(tileCanvas);
+  tileTex.minFilter = THREE.LinearFilter;
+  tileTex.magFilter = THREE.LinearFilter;
 
   _buildTerrain();
   _buildUAV();
@@ -45,25 +80,13 @@ export function init3D() {
 }
 
 function _buildTerrain() {
-  const size = (GRID - 1) * SPACING;
-  const geo = new THREE.PlaneGeometry(size, size, GRID - 1, GRID - 1);
+  const geo = new THREE.PlaneGeometry(8000, 8000, SEGMENTS, SEGMENTS);
   geo.rotateX(-Math.PI / 2);
-
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, BASE_ELEV);
 
-  terrainMesh = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({
-    color: 0x4a8a3a, emissive: 0x1a3a12, flatShading: true,
-  }));
+  terrainMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tileTex }));
   scene.add(terrainMesh);
-
-  const wireGeo = new THREE.PlaneGeometry(size, size, GRID - 1, GRID - 1);
-  wireGeo.rotateX(-Math.PI / 2);
-  const wire = new THREE.Mesh(wireGeo, new THREE.MeshBasicMaterial({
-    color: 0x5a8a4a, wireframe: true, transparent: true, opacity: 0.15,
-  }));
-  terrainMesh.add(wire);
-  terrainMesh.userData.wire = wire;
 }
 
 function _buildUAV() {
@@ -94,9 +117,10 @@ function _buildUAV() {
   beacon.position.set(0, 3, 0);
   uavGroup.add(beacon);
 
-  const glowGeo = new THREE.SphereGeometry(1.5, 8, 8);
-  const glowMat = new THREE.MeshBasicMaterial({ color: 0xccff66, transparent: true, opacity: 0.7 });
-  const glow = new THREE.Mesh(glowGeo, glowMat);
+  const glow = new THREE.Mesh(
+    new THREE.SphereGeometry(1.5, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xccff66, transparent: true, opacity: 0.7 })
+  );
   glow.position.set(0, 2, 0);
   uavGroup.add(glow);
 
@@ -151,31 +175,98 @@ function _toLocal(lat, lng) {
   ];
 }
 
-function _updateTerrain() {
+function _loadTiles() {
+  const cx = _lngToTile(cLng, TILE_ZOOM);
+  const cy = _latToTile(cLat, TILE_ZOOM);
+
+  if (cx === centerTX && cy === centerTY) return;
+  centerTX = cx;
+  centerTY = cy;
+
+  tileCtx.fillStyle = '#4a6a3a';
+  tileCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+
+  const nwLat = _tileToLat(cy - TILE_RANGE, TILE_ZOOM);
+  const nwLng = _tileToLng(cx - TILE_RANGE, TILE_ZOOM);
+  const seLat = _tileToLat(cy + TILE_RANGE + 1, TILE_ZOOM);
+  const seLng = _tileToLng(cx + TILE_RANGE + 1, TILE_ZOOM);
+
+  const widthM = (seLng - nwLng) * ML * Math.cos(cLat * DEG);
+  const heightM = (nwLat - seLat) * ML;
+
+  terrainMesh.userData = { nwLat, nwLng, seLat, seLng, widthM, heightM };
+
+  const newGeo = new THREE.PlaneGeometry(widthM, heightM, SEGMENTS, SEGMENTS);
+  newGeo.rotateX(-Math.PI / 2);
+  const p = newGeo.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, BASE_ELEV);
+
+  terrainMesh.geometry.dispose();
+  terrainMesh.geometry = newGeo;
+
+  const prev = loadedTiles;
+  const next = {};
+
+  for (let dy = -TILE_RANGE; dy <= TILE_RANGE; dy++) {
+    for (let dx = -TILE_RANGE; dx <= TILE_RANGE; dx++) {
+      const tx = cx + dx;
+      const ty = cy + dy;
+      const key = `${tx},${ty}`;
+      const px = (dx + TILE_RANGE) * TILE_PX;
+      const py = (dy + TILE_RANGE) * TILE_PX;
+
+      if (prev[key]?.img) {
+        tileCtx.drawImage(prev[key].img, px, py, TILE_PX, TILE_PX);
+        next[key] = prev[key];
+        continue;
+      }
+
+      next[key] = true;
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const cdx = tx - centerTX;
+        const cdy = ty - centerTY;
+        if (Math.abs(cdx) <= TILE_RANGE && Math.abs(cdy) <= TILE_RANGE) {
+          tileCtx.drawImage(img, (cdx + TILE_RANGE) * TILE_PX, (cdy + TILE_RANGE) * TILE_PX, TILE_PX, TILE_PX);
+          tileTex.needsUpdate = true;
+        }
+        loadedTiles[key] = { img };
+      };
+      img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${TILE_ZOOM}/${ty}/${tx}`;
+    }
+  }
+
+  loadedTiles = next;
+  tileTex.needsUpdate = true;
+}
+
+function _updateTerrainElev() {
+  const ud = terrainMesh.userData;
+  if (!ud.nwLat) return null;
+
   const pos = terrainMesh.geometry.attributes.position;
-  const missing = [];
+  const missLats = [];
+  const missLngs = [];
 
   for (let i = 0; i < pos.count; i++) {
     const lx = pos.getX(i);
     const lz = pos.getZ(i);
-    const lat = cLat - lz / ML;
-    const lng = cLng + lx / (ML * Math.cos(cLat * DEG));
+
+    const fX = lx / ud.widthM + 0.5;
+    const fZ = lz / ud.heightM + 0.5;
+
+    const lng = ud.nwLng + fX * (ud.seLng - ud.nwLng);
+    const lat = ud.nwLat - fZ * (ud.nwLat - ud.seLat);
+
     const e = getCachedElev(lat, lng);
     pos.setY(i, e ?? BASE_ELEV);
-    if (e == null) missing.push({ lat, lng });
+    if (e == null) { missLats.push(lat); missLngs.push(lng); }
   }
 
   pos.needsUpdate = true;
   terrainMesh.geometry.computeVertexNormals();
-
-  const wire = terrainMesh.userData.wire;
-  if (wire) {
-    const wp = wire.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) wp.setY(i, pos.getY(i));
-    wp.needsUpdate = true;
-  }
-
-  return missing;
+  return { missLats, missLngs };
 }
 
 export function update3D(state, sim, dt) {
@@ -183,6 +274,16 @@ export function update3D(state, sim, dt) {
 
   cLat = state.lat;
   cLng = state.lng;
+
+  _loadTiles();
+
+  if (terrainMesh.userData.nwLat) {
+    const ud = terrainMesh.userData;
+    const midLat = (ud.nwLat + ud.seLat) / 2;
+    const midLng = (ud.nwLng + ud.seLng) / 2;
+    const [ox, oz] = _toLocal(midLat, midLng);
+    terrainMesh.position.set(ox, 0, oz);
+  }
 
   uavGroup.position.set(0, state.altASL, 0);
   uavGroup.rotation.order = 'YXZ';
@@ -207,13 +308,15 @@ export function update3D(state, sim, dt) {
   }
 
   elevTimer += dt;
-  if (elevTimer > 0.5) {
+  if (elevTimer > 1.0) {
     elevTimer = 0;
-    const missing = _updateTerrain();
-    fetchTimer += 0.5;
-    if (fetchTimer > 3 && missing.length > 0) {
-      fetchTimer = 0;
-      batchElevation(missing.slice(0, 60));
+    const result = _updateTerrainElev();
+    if (result) {
+      fetchTimer += 1.0;
+      if (fetchTimer > 5 && result.missLats.length > 0) {
+        fetchTimer = 0;
+        batchElevation(result.missLats.slice(0, 40), result.missLngs.slice(0, 40));
+      }
     }
   }
 
@@ -235,11 +338,13 @@ export function setActive(v) {
   const canvas = document.getElementById('view3d');
   const mapEl = document.getElementById('map');
   if (v) {
-    canvas.style.display = '';
+    canvas.style.display = 'block';
     mapEl.style.visibility = 'hidden';
     _resize();
     elevTimer = 10;
     fetchTimer = 10;
+    centerTX = -1;
+    centerTY = -1;
   } else {
     canvas.style.display = 'none';
     mapEl.style.visibility = '';
