@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SENTINEL — GCS</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0c08;overflow:hidden;font-family:'Share Tech Mono','Courier New',monospace;color:#6a8a4a}
+#map{width:100vw;height:100vh;z-index:1}
+.leaflet-control-zoom,.leaflet-control-attribution{display:none!important}
+
+/* ── OVERLAY BASE ── */
+.ov{position:fixed;z-index:1000;pointer-events:none}
+.ov.cl{pointer-events:auto}
+
+/* ── TOP BAR ── */
+#topbar{top:0;left:0;right:0;height:32px;background:rgba(8,12,6,.96);
+  border-bottom:1px solid #2a3a1a;display:flex;align-items:center;justify-content:space-between;padding:0 12px;font-size:10px;letter-spacing:1px;z-index:1100}
+.br{color:#8ab45a;font-weight:bold;font-size:12px}
+.sep{color:#3a4a2a;margin:0 4px}
+.bg{display:inline-flex;gap:2px;align-items:center;margin-left:6px}
+.bg-l{color:#4a5a3a;font-size:9px}.bg-v{padding:1px 5px;border-radius:2px;font-size:9px}
+
+/* ── PHASE BAR ── */
+#phbar{top:32px;left:50%;transform:translateX(-50%);display:flex;gap:1px;background:rgba(8,12,6,.95);
+  border:1px solid #2a3a1a;border-top:none;border-radius:0 0 4px 4px;padding:1px 3px;z-index:1050}
+.ph{padding:1px 6px;font-size:7px;color:#3a4a2a;border-radius:2px;letter-spacing:.5px}
+.ph.act{background:#2a3a1a;color:#aada6a}.ph.dn{color:#4a6a3a}
+
+/* ── LEFT PANEL ── */
+#leftPanel{position:fixed;top:32px;left:0;width:200px;bottom:24px;z-index:1000;
+  display:flex;flex-direction:column;gap:4px;padding:4px 6px;pointer-events:none;overflow:hidden}
+#leftPanel>*{pointer-events:auto;position:relative;flex-shrink:0}
+
+#fhud{background:rgba(8,12,6,.92);border:1px solid #2a3a1a;border-radius:3px;padding:6px 9px;font-size:10px}
+.fr{display:flex;justify-content:space-between;margin-bottom:1px}
+.fk{color:#4a5a3a;font-size:9px}.fv{color:#8ab45a;font-weight:bold}
+.fd{border-top:1px solid #1a2a12;margin:3px 0}
+.fhud-section{font-size:8px;color:#3a4a2a;letter-spacing:1px;margin:3px 0 2px;text-transform:uppercase}
+
+#thrBar{width:100%;height:14px;background:rgba(8,12,6,.88);border:1px solid #2a3a1a;border-radius:3px;overflow:hidden;position:relative}
+#thrFill{position:absolute;bottom:0;left:0;top:0;background:linear-gradient(90deg,#2a4a1a,#6a8a4a);transition:width .1s}
+#thrLabel{position:absolute;left:4px;top:0;bottom:0;display:flex;align-items:center;font-size:8px;color:#3a4a2a;z-index:1}
+
+.left-instruments{display:flex;gap:4px;flex-shrink:0}
+#compass{width:72px;height:72px;background:rgba(8,12,6,.85);border:1px solid #2a3a1a;border-radius:3px;flex-shrink:0}
+#windBox{width:72px;height:72px;background:rgba(8,12,6,.85);border:1px solid #2a3a1a;border-radius:3px;flex-shrink:0}
+
+/* ── RIGHT PANEL ── */
+#rightPanel{position:fixed;top:32px;right:0;width:195px;bottom:24px;z-index:1000;
+  display:flex;flex-direction:column;gap:4px;padding:4px 6px;pointer-events:none;overflow-y:auto;overflow-x:hidden}
+#rightPanel>*{pointer-events:auto;position:relative;flex-shrink:0}
+#rightPanel::-webkit-scrollbar{width:3px}
+#rightPanel::-webkit-scrollbar-thumb{background:#2a3a1a}
+
+#phud{background:rgba(8,12,6,.92);border:1px solid #2a3a1a;border-radius:3px;padding:6px 9px;font-size:10px}
+
+#cthud{background:rgba(8,12,6,.92);border:1px solid #2a3a1a;border-radius:3px;padding:6px 9px;font-size:10px}
+.ct-t{font-size:10px;margin-bottom:4px;color:#8ab45a;letter-spacing:1px}
+.ct-r{padding:2px 4px;border-bottom:1px solid #1a2a12;border-radius:2px;font-size:9px}
+.ct-r.trk{background:rgba(80,130,60,.2);color:#fff!important}
+
+#adiBox{width:140px;height:140px;background:rgba(8,12,6,.85);border:1px solid #2a3a1a;border-radius:3px;overflow:hidden;align-self:center}
+
+#lsw{display:flex;gap:1px;background:rgba(8,12,6,.85);border:1px solid #2a3a1a;border-radius:3px;padding:2px;align-self:stretch}
+.lb{background:none;border:1px solid transparent;color:#5a7a4a;padding:2px 6px;font-size:8px;
+  font-family:inherit;cursor:pointer;border-radius:2px;flex:1;text-align:center}
+.lb.a{background:#2a3a1a;color:#aada6a;border-color:#3a5a2a}
+
+/* ── CENTER STATUS ── */
+#centerStatus{position:fixed;top:32px;left:50%;transform:translateX(-50%);z-index:1060;
+  display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none}
+
+#samStatus{font-size:9px;padding:2px 10px;border-radius:3px;display:none;white-space:nowrap}
+#ewStatus{background:rgba(8,12,6,.88);border:1px solid #2a3a1a;border-radius:3px;padding:2px 8px;
+  font-size:8px;white-space:nowrap;display:none}
+#dmgPanel{background:rgba(80,10,10,.88);border:1px solid #a33;border-radius:3px;padding:2px 8px;
+  font-size:9px;display:none}
+
+/* ── FLEET BAR ── */
+#fleetBar{position:fixed;top:32px;left:200px;right:195px;z-index:1001;display:none;
+  justify-content:center;gap:3px;padding:2px 4px;pointer-events:auto}
+.fb-unit{background:rgba(8,12,6,.94);border:1px solid #2a3a1a;border-radius:3px;padding:2px 6px;
+  cursor:pointer;min-width:90px;font-size:8px;border-left:3px solid #4a5a3a}
+.fb-unit:hover{background:rgba(20,30,15,.95)}
+.fb-active{background:rgba(30,50,20,.95)!important;border-color:#6a8a4a}
+.fb-cs{font-weight:bold;font-size:9px;margin-bottom:1px}
+.fb-ph{font-size:7px;margin-bottom:1px}
+.fb-dat{display:flex;gap:5px;color:#6a8a4a;font-size:7px}
+
+/* ── BOTTOM AREA ── */
+#elBox{position:fixed;bottom:24px;left:200px;right:195px;height:46px;background:rgba(8,12,6,.85);
+  border:1px solid #1a2a12;border-radius:3px;z-index:1000}
+
+#bottombar{position:fixed;bottom:0;left:0;right:0;height:24px;background:rgba(8,12,6,.96);
+  border-top:1px solid #2a3a1a;display:flex;align-items:center;justify-content:center;gap:14px;
+  font-size:8px;color:#3a4a2a;z-index:1100}
+
+/* ── CENTER ALERTS ── */
+#warn{position:fixed;bottom:78px;left:50%;transform:translateX(-50%);background:rgba(80,20,10,.92);
+  border:1px solid #a33;border-radius:4px;padding:4px 14px;color:#f88;font-size:10px;letter-spacing:1px;
+  text-align:center;animation:bl .8s infinite;display:none;z-index:1100}
+@keyframes bl{0%,100%{opacity:1}50%{opacity:.3}}
+
+#stall{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);font-size:36px;color:#f44;
+  letter-spacing:6px;animation:bl .3s infinite;display:none;text-shadow:0 0 20px rgba(255,50,50,.8);z-index:1200}
+
+#stallProt{position:fixed;top:40%;left:50%;transform:translate(-50%,-50%);font-size:13px;color:#da4;
+  letter-spacing:3px;text-shadow:0 0 10px rgba(220,140,40,.6);display:none;z-index:1100}
+
+#evading{position:fixed;top:35%;left:50%;transform:translate(-50%,-50%);font-size:15px;color:#e44;
+  letter-spacing:4px;text-shadow:0 0 12px rgba(240,60,40,.7);animation:bl .5s infinite;display:none;z-index:1100}
+
+/* ── SENSOR PAGE ── */
+#sensorPage{position:fixed;top:32px;left:0;width:400px;bottom:24px;background:rgba(8,12,6,.96);
+  border-right:1px solid #2a3a1a;z-index:1200;display:none;overflow-y:auto;padding:10px 14px;font-size:10px}
+#sensorPage h2{font-size:11px;color:#8ab45a;letter-spacing:2px;margin:0 0 6px;border-bottom:1px solid #2a3a1a;padding-bottom:3px}
+#sensorPage h3{font-size:9px;color:#6a8a4a;margin:6px 0 3px;letter-spacing:1px}
+.sensor-toggle{position:fixed;top:34px;left:202px;z-index:1210;background:rgba(8,12,6,.92);border:1px solid #2a3a1a;
+  border-radius:3px;padding:2px 7px;cursor:pointer;color:#5a7a4a;font-size:8px;font-family:inherit}
+.sensor-toggle:hover{color:#aada6a;border-color:#4a6a3a}
+.sensor-toggle.active{color:#aada6a;background:rgba(30,50,20,.95);border-color:#6a8a4a}
+#rwrDisp{width:160px;height:160px;margin:0 auto 6px}
+.rwr-contact{font-size:8px;padding:2px 4px;border-bottom:1px solid #1a2a12}
+.mlws-alert{color:#f44;font-weight:bold;animation:bl .4s infinite}
+.eoir-row{display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid #0a1408;font-size:9px}
+.sig-bar{display:inline-block;height:5px;background:#6a8a4a;border-radius:1px;vertical-align:middle}
+
+/* ── PLANNING PANEL ── */
+#plan{position:fixed;top:0;left:0;bottom:0;width:310px;z-index:2000;
+  background:rgba(8,12,6,.97);border-right:2px solid #2a3a1a;overflow-y:auto}
+#plan.hid{display:none}
+#plan h1{font-size:14px;color:#aada6a;letter-spacing:2px;padding:14px 16px 4px;border-bottom:1px solid #1a2a12}
+#plan h1 small{display:block;font-size:9px;color:#4a6a3a;font-weight:normal;margin-top:2px}
+.ps{padding:8px 16px;border-bottom:1px solid #141e10}
+.ps h3{font-size:9px;color:#6a9a4a;margin-bottom:5px;letter-spacing:1px}
+.pr{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:10px}
+.pl{color:#4a5a3a}.pv{color:#8ab45a;font-weight:bold}
+.pi,.psel{background:#141e10;border:1px solid #2a3a1a;color:#8ab45a;font-family:inherit;font-size:10px;
+  padding:3px 6px;border-radius:3px}
+.pi:focus,.psel:focus{outline:none;border-color:#4a6a3a}
+option{background:#0a0c08;color:#8ab45a}
+.btn{display:block;width:100%;padding:8px;margin-top:5px;background:#2a4a1a;border:1px solid #3a6a2a;
+  color:#aada6a;font-family:inherit;font-size:11px;letter-spacing:2px;cursor:pointer;border-radius:4px;text-align:center}
+.btn:hover{background:#3a5a2a}.btn.dng{background:#4a1a1a;border-color:#6a2a2a;color:#ea8;font-size:9px;padding:4px}
+.pn{font-size:8px;color:#3a4a2a;margin-top:4px;line-height:1.4}
+.wl{max-height:140px;overflow-y:auto;margin-top:4px}
+.wi{display:flex;justify-content:space-between;align-items:center;padding:3px 5px;border-bottom:1px solid #0e1a0a;font-size:9px}
+.wr{color:#844;cursor:pointer;font-size:11px}.wr:hover{color:#e44}
+.addUavBtn{background:rgba(8,12,6,.9);border:1px dashed #3a4a2a;border-radius:3px;padding:3px 12px;
+  cursor:pointer;color:#4a6a3a;font-size:9px;font-family:inherit}
+.addUavBtn:hover{border-color:#6a8a4a;color:#8ab45a}
+
+::-webkit-scrollbar{width:3px}::-webkit-scrollbar-track{background:#0a0c08}::-webkit-scrollbar-thumb{background:#2a3a1a;border-radius:2px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<!-- PLANNING -->
+<div id="plan">
+  <h1>◆ MISSION PLANNING<small>SENTINEL GCS — UAV Control System</small></h1>
+  <div class="ps">
+    <h3>▸ PLATFORM</h3>
+    <div class="pr"><span class="pl">MTOW</span><span class="pv">70 kg</span></div>
+    <div class="pr"><span class="pl">Wing Area</span><span class="pv">4.5 m²</span></div>
+    <div class="pr"><span class="pl">AR</span><span class="pv">3.56</span></div>
+    <div class="pr"><span class="pl">Vs / Vne</span><span class="pv">57 / 540 km/h</span></div>
+    <div class="pr"><span class="pl">Thrust</span><span class="pv">1200 N</span></div>
+    <div class="pr"><span class="pl">G-limit</span><span class="pv">+4.0 / -1.5</span></div>
+    <div class="pr"><span class="pl">RCS (fwd)</span><span class="pv">0.01 m²</span></div>
+  </div>
+  <div class="ps">
+    <h3>▸ MISSION TYPE</h3>
+    <select class="psel" id="mType" style="width:100%">
+      <option value="ISR_ROUTE">ISR — Route Recon</option>
+      <option value="ISR_AREA">ISR — Area Sweep</option>
+      <option value="POINT_SURV">Point Surveillance</option>
+      <option value="SIGINT">SIGINT — Emitter Hunt</option>
+      <option value="STRIKE">Deep Strike</option>
+      <option value="FREE">Free Flight (manual)</option>
+    </select>
+    <div class="pn">
+      <b style="color:#5a7a4a">ISR Route:</b> sequential WP flyover<br>
+      <b style="color:#5a7a4a">Area Sweep:</b> orbit each WP 20s<br>
+      <b style="color:#5a7a4a">Point Surv:</b> loiter at WP1<br>
+      <b style="color:#5a7a4a">SIGINT:</b> emitter detection sweep<br>
+      <b style="color:#5a7a4a">Deep Strike:</b> low-alt terrain following<br>
+      <b style="color:#5a7a4a">Free Flight:</b> manual WASD control
+    </div>
+  </div>
+  <div class="ps">
+    <h3>▸ PARAMETERS</h3>
+    <div class="pr"><span class="pl">Cruise Alt (m AGL)</span><input class="pi" id="pAlt" type="number" value="200" min="30" max="3000" style="width:60px"></div>
+    <div class="pr"><span class="pl">Bingo Fuel (%)</span><input class="pi" id="pBingo" type="number" value="25" min="10" max="50" style="width:60px"></div>
+    <div class="pr"><span class="pl">Wind Dir (°)</span><input class="pi" id="pWindDir" type="number" value="270" min="0" max="359" style="width:60px"></div>
+    <div class="pr"><span class="pl">Wind Spd (m/s)</span><input class="pi" id="pWindSpd" type="number" value="5" min="0" max="30" style="width:60px"></div>
+  </div>
+  <div class="ps">
+    <h3>▸ WAYPOINTS <span style="color:#3a4a2a;font-weight:normal">(click map)</span></h3>
+    <div class="wl" id="wpList"><div style="color:#3a4a2a;font-size:9px;padding:5px 0">Click map to add WPs</div></div>
+    <button class="btn dng" onclick="clearWps()">CLEAR WP</button>
+  </div>
+  <div class="ps">
+    <h3>▸ THREAT OVERLAY</h3>
+    <div id="samList"></div>
+    <div class="pn">SAM zones shown on map. Engagement/radar range.</div>
+  </div>
+  <div class="ps">
+    <h3>▸ FLEET</h3>
+    <div id="fleetPlan" style="font-size:9px;color:#6a8a4a;margin-bottom:4px">1 UAV ready</div>
+    <button class="btn" onclick="addUAV()" style="font-size:9px;padding:4px 10px">+ ADD UAV</button>
+  </div>
+  <div class="ps" style="flex-grow:1">
+    <button class="btn" onclick="launch()">▶ LAUNCH MISSION</button>
+    <div class="pn" style="text-align:center;margin-top:3px">Full aero model · terrain following · EW · SAM engagement</div>
+  </div>
+</div>
+
+<!-- TOP BAR -->
+<div id="topbar" class="ov" style="display:none">
+  <div><span class="br">◆ SENTINEL</span><span class="sep">│</span><span style="font-size:9px">GCS</span></div>
+  <div>
+    <span id="met" style="color:#8ab45a">00:00</span><span class="sep">│</span>
+    <span class="bg"><span class="bg-l">PHASE</span><span id="phB" class="bg-v">--</span></span>
+    <span class="bg"><span class="bg-l">MSN</span><span id="msnB" class="bg-v">--</span></span>
+    <span class="bg"><span class="bg-l">CTRL</span><span id="ctrlB" class="bg-v">AUTO</span></span>
+    <span class="bg"><span class="bg-l">FLT</span><span id="fmodeB" class="bg-v">--</span></span>
+    <span class="bg"><span class="bg-l">PRG</span><span id="msnProgress" class="bg-v">--</span></span>
+  </div>
+</div>
+
+<!-- PHASE BAR -->
+<div id="phbar" class="ov" style="display:none">
+  <span class="ph" data-p="PREFLIGHT">PRE</span>
+  <span class="ph" data-p="TAKEOFF">TKOF</span>
+  <span class="ph" data-p="CLIMB">CLB</span>
+  <span class="ph" data-p="ENROUTE">ENRT</span>
+  <span class="ph" data-p="MISSION">MSN</span>
+  <span class="ph" data-p="RTB">RTB</span>
+  <span class="ph" data-p="APPROACH">APR</span>
+  <span class="ph" data-p="LANDING">LND</span>
+</div>
+
+<!-- FLEET BAR -->
+<div id="fleetBar" class="ov" style="display:none"></div>
+
+<!-- LEFT PANEL -->
+<div id="leftPanel" style="display:none">
+  <div id="fhud">
+    <div class="fhud-section">FLIGHT DATA</div>
+    <div class="fr"><span class="fk">IAS</span><span class="fv" id="xIas">0</span></div>
+    <div class="fr"><span class="fk">GS</span><span class="fv" id="xGs">0</span></div>
+    <div class="fr"><span class="fk">MACH</span><span class="fv" id="xMach">0</span></div>
+    <div class="fd"></div>
+    <div class="fr"><span class="fk">ALT AGL</span><span class="fv" id="xAgl">0</span></div>
+    <div class="fr"><span class="fk">ALT ASL</span><span class="fv" id="xAsl">0</span></div>
+    <div class="fr"><span class="fk">VS</span><span class="fv" id="xVs">0</span></div>
+    <div class="fr"><span class="fk">HDG</span><span class="fv" id="xHdg">0°</span></div>
+    <div class="fd"></div>
+    <div class="fr"><span class="fk">FUEL</span><span class="fv" id="xFuel">100%</span></div>
+    <div class="fr"><span class="fk">MASS</span><span class="fv" id="xMass">70 kg</span></div>
+    <div class="fd"></div>
+    <div class="fr"><span class="fk">WP</span><span class="fv" id="xWp">--</span></div>
+    <div class="fr"><span class="fk">WP DIST</span><span class="fv" id="xWpD" style="font-size:9px">--</span></div>
+    <div class="fr"><span class="fk">HOME</span><span class="fv" id="xHome" style="font-size:9px">--</span></div>
+  </div>
+
+  <div id="thrBar"><div id="thrLabel">THR</div><div id="thrFill"></div></div>
+
+  <div class="left-instruments">
+    <div id="compass"><canvas id="compCv" width="72" height="72"></canvas></div>
+    <div id="windBox"><canvas id="windCv" width="72" height="72"></canvas></div>
+  </div>
+</div>
+
+<!-- RIGHT PANEL -->
+<div id="rightPanel" style="display:none">
+  <div id="phud">
+    <div class="fhud-section">AERODYNAMICS</div>
+    <div class="fr"><span class="fk">AoA</span><span class="fv" id="xAoa">0°</span></div>
+    <div class="fr"><span class="fk">BANK</span><span class="fv" id="xBank">0°</span></div>
+    <div class="fr"><span class="fk">G-LOAD</span><span class="fv" id="xG">1.0g</span></div>
+    <div class="fd"></div>
+    <div class="fr"><span class="fk">LIFT</span><span class="fv" id="xLift">0 N</span></div>
+    <div class="fr"><span class="fk">DRAG</span><span class="fv" id="xDrag">0 N</span></div>
+    <div class="fr"><span class="fk">THRUST</span><span class="fv" id="xThrust">0 N</span></div>
+    <div class="fr"><span class="fk">WEIGHT</span><span class="fv" id="xWeight">0 N</span></div>
+    <div class="fd"></div>
+    <div class="fr"><span class="fk">CL</span><span class="fv" id="xCl">0</span></div>
+    <div class="fr"><span class="fk">CD</span><span class="fv" id="xCd">0</span></div>
+    <div class="fr"><span class="fk">L/D</span><span class="fv" id="xLd">0</span></div>
+    <div class="fr"><span class="fk">ρ</span><span class="fv" id="xRho">1.225</span></div>
+    <div class="fd"></div>
+    <div class="fr"><span class="fk">Vs</span><span class="fv" id="xVstall">0</span></div>
+    <div class="fr"><span class="fk">Vs turn</span><span class="fv" id="xVst">0</span></div>
+    <div class="fr"><span class="fk">Vne</span><span class="fv" id="xVne" style="color:#da4">150</span></div>
+  </div>
+
+  <div id="cthud">
+    <div class="ct-t">CONTACTS (<span id="ctCnt">0</span>)</div>
+    <div id="ctList"></div>
+  </div>
+
+  <div id="adiBox"><canvas id="adiCv" width="140" height="140"></canvas></div>
+
+  <div id="lsw" class="cl">
+    <button class="lb a" data-ly="topo">TOPO</button>
+    <button class="lb" data-ly="sat">SAT</button>
+    <button class="lb" data-ly="dark">DARK</button>
+  </div>
+</div>
+
+<!-- CENTER STATUS -->
+<div id="centerStatus" class="ov">
+  <div id="samStatus" class="bg-v"></div>
+  <div id="ewStatus"></div>
+  <div id="dmgPanel"></div>
+</div>
+
+<!-- ALERTS -->
+<div id="warn" class="ov"></div>
+<div id="stall" class="ov">STALL</div>
+<div id="stallProt" class="ov">STALL PROT</div>
+<div id="evading" class="ov">⚡ EVADING</div>
+
+<!-- ELEVATION -->
+<div id="elBox" class="ov" style="display:none"><canvas id="elCv"></canvas></div>
+
+<!-- SENSOR TOGGLE -->
+<button id="sensorBtn" class="sensor-toggle ov" style="display:none" onclick="toggleSensorPage()">◆ SENSORS</button>
+
+<!-- SENSOR PAGE -->
+<div id="sensorPage">
+  <h2>◆ SENSOR SUITE</h2>
+
+  <h3>▸ RWR — Radar Warning Receiver</h3>
+  <canvas id="rwrDisp" width="160" height="160"></canvas>
+  <div id="rwrList"></div>
+
+  <h3>▸ MLWS — Missile Warning</h3>
+  <div id="mlwsList"><span style="color:#3a4a2a">-- clear --</span></div>
+
+  <h3>▸ EO/IR — Electro-Optical</h3>
+  <div style="margin-bottom:4px">
+    <span style="color:#4a5a3a">Range:</span> <span id="eoirRange" style="color:#8ab45a">--</span>
+    <span style="color:#4a5a3a;margin-left:8px">Contacts:</span> <span id="eoirCount" style="color:#8ab45a">0</span>
+  </div>
+  <div id="eoirList"></div>
+
+  <h3>▸ EW — Electronic Warfare</h3>
+  <div id="ewDetail" style="margin-bottom:6px">
+    <div style="display:flex;gap:6px;margin-bottom:3px;font-size:9px">
+      <span style="color:#4a5a3a">Mode:</span><span id="ewMode" style="color:#8ab45a">AUTO</span>
+      <span style="color:#4a5a3a;margin-left:auto">Response:</span><span id="ewResp" style="color:#4a5a3a">PASSIVE</span>
+    </div>
+    <div style="display:flex;gap:10px;margin-bottom:2px;font-size:9px">
+      <span style="color:#4a5a3a">ECM:</span><span id="ewJam" style="color:#555">OFF</span>
+      <span style="color:#4a5a3a">DRFM:</span><span id="ewDrfm" style="color:#555">OFF</span>
+    </div>
+    <div style="display:flex;gap:10px;font-size:9px">
+      <span style="color:#4a5a3a">Chaff:</span><span id="ewChaff" style="color:#6a8a4a">30/30</span>
+      <div id="ewChaffBar" style="width:50px;height:5px;background:#1a2a12;border-radius:2px;margin-top:3px"><div id="ewChaffFill" style="height:100%;background:#6a8a4a;border-radius:2px;width:100%"></div></div>
+      <span style="color:#4a5a3a">Flare:</span><span id="ewFlare" style="color:#6a8a4a">20/20</span>
+      <div id="ewFlareBar" style="width:35px;height:5px;background:#1a2a12;border-radius:2px;margin-top:3px"><div id="ewFlareFill" style="height:100%;background:#da8a2a;border-radius:2px;width:100%"></div></div>
+    </div>
+  </div>
+
+  <h3>▸ FUSED PICTURE</h3>
+  <div id="fusedList"></div>
+</div>
+
+<!-- BOTTOM -->
+<div id="bottombar" class="ov" style="display:none">
+  <span>W/S thr</span><span>A/D bank</span><span>Q/E pitch</span>
+  <span>M auto</span><span>N sensors</span><span>C chaff</span><span>F flare</span>
+  <span>TAB track</span><span>SPC pause</span><span>F1-F6 select</span>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
